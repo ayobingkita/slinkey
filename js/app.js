@@ -127,6 +127,8 @@ window.addEventListener('storage', (event) => {
   draw(false);
 });
 
+// Browsers without View Transitions fade new pages in with CSS instead.
+document.documentElement.classList.toggle('no-vt', !document.startViewTransition);
 draw(false);
 if (boot.recovered) toast('Saved data could not be read, so Woodshed started fresh. A copy was kept on this device.');
 

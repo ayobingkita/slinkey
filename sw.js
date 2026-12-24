@@ -1,5 +1,5 @@
 // Offline support: cache the whole app once, serve it from cache, swap caches when VERSION changes.
-const VERSION = 'woodshed-fb0b8a4451';
+const VERSION = 'woodshed-65ed757a99';
 const ASSETS = [
   './',
   './index.html',
