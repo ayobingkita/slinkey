@@ -123,3 +123,7 @@ test('bestBpm is per instrument and ignores blanks', () => {
   assert.equal(s.bestBpm(log, 'bass'), 120);
   assert.equal(s.bestBpm([], 'bass'), null);
 });
+
+test('the lesson and using it get the most time', () => {
+  assert.deepEqual(s.splitMinutes(30), { warm: 3, learn: 10, drill: 8, play: 9 });
+});

@@ -1,5 +1,5 @@
 {
-  "name": "woodshed",
+  "name": "slinkey",
   "private": true,
   "type": "module",
   "description": "Guitar and bass practice tracker. No build step, no runtime dependencies."

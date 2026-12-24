@@ -15,7 +15,7 @@ export function importBackup(onDone) {
     input.value = '';
     if (!file) return;
     try {
-      if (file.size > 2_000_000) throw new Error('That file is too large to be a Woodshed backup.');
+      if (file.size > 2_000_000) throw new Error('That file is too large to be a SLINKEY backup.');
       const data = importJSON(await file.text());
       const replace = () => {
         app.replaceState(data);
@@ -36,7 +36,7 @@ export function importBackup(onDone) {
 
 function download(state, today) {
   const href = URL.createObjectURL(new Blob([exportJSON(state)], { type: 'application/json' }));
-  const a = h('a', { href, download: `woodshed-${today}.json` });
+  const a = h('a', { href, download: `slinkey-${today}.json` });
   document.body.append(a);
   a.click();
   a.remove();
@@ -64,8 +64,12 @@ export function progressView({ state, today, commit, render, go }) {
   const weeks = history(log, state.goalHistory, today, 12);
   const minutes = log.reduce((a, e) => a + e.minutes, 0);
   const run = streak(log, state.goalHistory, today);
+  const quizzes = log.filter((e) => e.quiz);
+  const answered = quizzes.reduce((a, e) => a + e.quiz.total, 0);
   const facts = [
     ['Week streak', `${run}`],
+    ['Quick check answers', answered ? `${quizzes.reduce((a, e) => a + e.quiz.right, 0)} of ${answered} right` : 'Not yet'],
+    ['Questions coming back', `${state.review.length}`],
     ['Minutes practised', `${minutes}`],
     ['Guitar sessions', `${completed(log, 'guitar').size} of ${TOTAL_SESSIONS}`],
     ['Bass sessions', `${completed(log, 'bass').size} of ${TOTAL_SESSIONS}`],
@@ -78,7 +82,7 @@ export function progressView({ state, today, commit, render, go }) {
     ? h('ul', { class: 'log' }, recent.map((e) => h('li', {},
         h('div', {},
           h('span', { class: 'link-title' }, getSession(e.instrument, e.session).title),
-          h('span', { class: 'muted' }, [formatDate(e.date, 'full'), capital(e.instrument), `${e.minutes} min`, e.rating && `felt ${e.rating === 'right' ? 'just right' : e.rating}`, e.bpm && `${e.bpm} BPM`, !e.counted && 'repeat queued'].filter(Boolean).join(' · ')),
+          h('span', { class: 'muted' }, [formatDate(e.date, 'full'), capital(e.instrument), `${e.minutes} min`, e.rating && `felt ${e.rating === 'right' ? 'just right' : e.rating}`, e.bpm && `${e.bpm} BPM`, e.quiz && `quiz ${e.quiz.right}/${e.quiz.total}`, !e.counted && 'repeat queued'].filter(Boolean).join(' · ')),
           e.note && h('q', {}, e.note)),
         confirmButton('Remove', 'Tap to remove', () => {
           state.log = state.log.filter((x) => x.id !== e.id);

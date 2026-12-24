@@ -1,11 +1,17 @@
 // Offline support: cache the whole app once, serve it from cache, swap caches when VERSION changes.
-const VERSION = 'woodshed-414a1ffb80';
+const VERSION = 'slinkey-9085243d44';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/app.css',
   './js/app.js',
+  './js/clock.js',
+  './js/jam.js',
+  './js/quiz.js',
+  './js/practice.js',
+  './js/views/quiz.js',
+  './js/views/jam.js',
   './js/course.js',
   './js/metronome.js',
   './js/schedule.js',
@@ -38,7 +44,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('woodshed-') && k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => /^(slinkey|woodshed)-/.test(k) && k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

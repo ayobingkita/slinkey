@@ -2,8 +2,11 @@
 import { dateKey, weekStart, TOTAL_SESSIONS } from './schedule.js';
 
 export const VERSION = 1;
-export const KEY = 'woodshed:v1';
-export const BACKUP_KEY = 'woodshed:corrupt';
+export const KEY = 'slinkey:v1';
+export const BACKUP_KEY = 'slinkey:corrupt';
+// The app was called Woodshed. Its data is copied once and never deleted.
+const OLD_KEY = 'woodshed:v1';
+const BACKUP_NAMES = ['slinkey', 'woodshed'];
 export const INSTRUMENTS = ['guitar', 'bass'];
 export const MINUTES = [20, 30, 45, 60];
 const RATINGS = ['easy', 'right', 'hard'];
@@ -22,6 +25,7 @@ export function defaultState(today = dateKey()) {
     customLinks: [],
     swaps: {},
     bpm: {},
+    review: [],
     draft: null,
   };
 }
@@ -57,6 +61,25 @@ export function youtubeId(input) {
   return /^[\w-]{11}$/.test(id ?? '') ? id : null;
 }
 
+const validScore = (q) => isObj(q) && Number.isInteger(q.total) && q.total >= 1 && q.total <= 3 && Number.isInteger(q.right) && q.right >= 0 && q.right <= q.total;
+const validQuestion = (q) => Number.isInteger(q) && q >= 0 && q <= 2;
+
+/** Questions waiting to come back, without duplicates. */
+function reviewList(raw) {
+  const seen = new Set();
+  return (Array.isArray(raw) ? raw : [])
+    .filter((r) => isObj(r) && INSTRUMENTS.includes(r.instrument) && validSession(r.session) && validQuestion(r.q))
+    .map(({ instrument, session, q }) => ({ instrument, session, q }))
+    .filter((r) => {
+      const key = `${r.instrument}:${r.session}:${r.q}`;
+      return !seen.has(key) && seen.add(key);
+    });
+}
+
+// Quick check choices in an unfinished session: question number -> chosen option (0 is the right one).
+const answerMap = (raw) => Object.fromEntries(
+  Object.entries(isObj(raw) ? raw : {}).filter(([q, a]) => validQuestion(Number(q)) && Number.isInteger(a) && a >= 0 && a <= 3));
+
 function logRow(r) {
   if (!isObj(r) || !DATE.test(r.date) || !INSTRUMENTS.includes(r.instrument) || !validSession(r.session)) return null;
   return {
@@ -69,6 +92,7 @@ function logRow(r) {
     counted: r.counted !== false,
     bpm: validBpm(r.bpm),
     note: text(r.note, 500),
+    quiz: validScore(r.quiz) ? { right: r.quiz.right, total: r.quiz.total } : null,
   };
 }
 
@@ -112,6 +136,7 @@ export function sanitize(raw, today = dateKey()) {
           session: d.session,
           date: d.date,
           checks: Object.fromEntries(['warm', 'learn', 'drill', 'play'].map((k) => [k, d.checks?.[k] === true])),
+          answers: answerMap(d.answers),
         }
       : null;
 
@@ -130,6 +155,7 @@ export function sanitize(raw, today = dateKey()) {
     customLinks: (Array.isArray(raw.customLinks) ? raw.customLinks : []).map(linkRow).filter(Boolean),
     swaps,
     bpm,
+    review: reviewList(raw.review),
     draft,
   };
 }
@@ -138,10 +164,14 @@ export function load(storage, today = dateKey()) {
   let stored = null;
   try {
     stored = storage.getItem(KEY);
+    const old = stored === null ? storage.getItem(OLD_KEY) : null;
+    stored ??= old;
     if (stored === null) return { state: defaultState(today), recovered: false };
     const raw = JSON.parse(stored);
     if (!isObj(raw) || raw.v !== VERSION) throw new Error('unknown format');
-    return { state: sanitize(raw, today), recovered: false };
+    const state = sanitize(raw, today);
+    if (old !== null) save(storage, state);
+    return { state, recovered: false };
   } catch {
     try {
       if (stored !== null) storage.setItem(BACKUP_KEY, stored);
@@ -159,16 +189,16 @@ export function save(storage, state) {
   }
 }
 
-export const exportJSON = (state) => JSON.stringify({ app: 'woodshed', data: state }, null, 2);
+export const exportJSON = (state) => JSON.stringify({ app: 'slinkey', data: state }, null, 2);
 
 export function importJSON(json, today = dateKey()) {
   let file;
   try {
     file = JSON.parse(json);
   } catch {
-    throw new Error('That file is not a Woodshed backup.');
+    throw new Error('That file is not a SLINKEY backup.');
   }
-  if (file?.app !== 'woodshed' || !isObj(file.data)) throw new Error('That file is not a Woodshed backup.');
-  if (file.data.v > VERSION) throw new Error('That backup was made by a newer version of Woodshed. Reload the app, then import again.');
+  if (!BACKUP_NAMES.includes(file?.app) || !isObj(file.data)) throw new Error('That file is not a SLINKEY backup.');
+  if (file.data.v > VERSION) throw new Error('That backup was made by a newer version of SLINKEY. Reload the app, then import again.');
   return sanitize(file.data, today);
 }

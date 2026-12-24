@@ -44,7 +44,7 @@ let shownRoute = null;
 let shownDay = dateKey();
 
 nav.append(
-  h('a', { class: 'brand', href: '#today' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), 'Woodshed'),
+  h('a', { class: 'brand', href: '#today' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), 'Slinkey'),
   ...NAV.map(([route, label]) => h('a', { class: 'tab', href: `#${route}`, 'data-route': route }, icon(route === 'course' ? 'neck' : route), h('span', {}, label))));
 
 const go = (hash) => {
@@ -82,7 +82,7 @@ function paint(route, isNewPage) {
 
   document.documentElement.dataset.instrument = app.state.instrument;
   document.documentElement.dataset.route = route.name;
-  document.title = `${page.title} · Woodshed`;
+  document.title = `${page.title} · SLINKEY`;
   for (const tab of nav.querySelectorAll('.tab')) {
     if (tab.dataset.route === route.name) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
@@ -127,11 +127,20 @@ window.addEventListener('storage', (event) => {
   draw(false);
 });
 
+// The old /woodshed/ address shares this origin: drop its offline copy so two versions never run side by side.
+async function removeOldApp() {
+  const regs = await navigator.serviceWorker.getRegistrations();
+  await Promise.all(regs.filter((r) => r.scope.endsWith('/woodshed/')).map((r) => r.unregister()));
+  const keys = await caches.keys();
+  await Promise.all(keys.filter((k) => k.startsWith('woodshed-')).map((k) => caches.delete(k)));
+}
+
 // Browsers without View Transitions fade new pages in with CSS instead.
 document.documentElement.classList.toggle('no-vt', !document.startViewTransition);
 draw(false);
-if (boot.recovered) toast('Saved data could not be read, so Woodshed started fresh. A copy was kept on this device.');
+if (boot.recovered) toast('Saved data could not be read, so SLINKEY started fresh. A copy was kept on this device.');
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
+  removeOldApp().catch(() => {});
 }

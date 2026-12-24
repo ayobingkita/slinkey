@@ -77,9 +77,9 @@ export function nextSession(log, instrument, total = TOTAL_SESSIONS) {
 }
 
 export function splitMinutes(total) {
-  const warm = Math.max(3, Math.round(total * 0.15));
-  const drill = Math.round(total * 0.3);
-  const play = Math.round(total * 0.2);
+  const warm = Math.max(3, Math.round(total * 0.1));
+  const drill = Math.round(total * 0.25);
+  const play = Math.round(total * 0.3);
   return { warm, learn: total - warm - drill - play, drill, play };
 }
 

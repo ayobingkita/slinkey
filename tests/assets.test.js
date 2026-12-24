@@ -19,7 +19,7 @@ test('every script, style, font and icon is available offline', () => {
 });
 
 test('the offline cache version matches the files (run node tools/stamp-sw.mjs)', () => {
-  assert.match(read('sw.js').toString(), new RegExp(`const VERSION = 'woodshed-${assetHash()}';`));
+  assert.match(read('sw.js').toString(), new RegExp(`const VERSION = 'slinkey-${assetHash()}';`));
 });
 
 test('every module is preloaded by the page', () => {

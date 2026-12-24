@@ -1,5 +1,6 @@
 import { h, icon, extLink, segmented, confirmButton, toast, capital, newId } from '../ui.js';
 import { COURSE, SITES } from '../course.js';
+import { PRACTICE } from '../practice.js';
 import { safeUrl, youtubeId } from '../store.js';
 
 // Remembered while the app is open, so leaving and returning keeps your place.
@@ -96,13 +97,23 @@ export function libraryView({ state, commit }) {
           iconName: 'play',
         })));
 
+    const tracks = filter === 'mine' ? [] : ['guitar', 'bass'].flatMap((instrument) =>
+      PRACTICE[instrument].flatMap(({ track }, i) => (matches(instrument, track.title, track.channel)
+        ? [row({
+          url: `https://www.youtube.com/watch?v=${track.id}`,
+          title: track.title,
+          meta: `${track.channel} · ${capital(instrument)} session ${i + 1}`,
+          iconName: 'play',
+        })]
+        : [])));
+
     const sites = filter === 'mine' ? [] : SITES.filter((s) => matches(s.instrument, s.title, s.note)).map((s) =>
       row({ url: s.url, title: s.title, meta: s.note, iconName: 'link' }));
 
-    const total = mine.length + lessons.length + sites.length;
+    const total = mine.length + lessons.length + tracks.length + sites.length;
     count.textContent = `${total} ${total === 1 ? 'link' : 'links'}`;
     const group = (name, rows) => (rows.length ? [h('li', { class: 'group' }, h('h2', {}, name)), ...rows] : []);
-    list.replaceChildren(...group('Yours', mine), ...group('Sites', sites), ...group('Course videos', lessons));
+    list.replaceChildren(...group('Yours', mine), ...group('Sites', sites), ...group('Course videos', lessons), ...group('Play-along', tracks));
     if (!total) {
       list.replaceChildren(h('li', { class: 'empty' }, filter === 'mine' && !query
         ? 'Nothing saved yet. Add a song tutorial, a tab page or any lesson you like.'

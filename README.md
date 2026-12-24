@@ -1,8 +1,8 @@
-# Woodshed
+# SLINKEY
 
 A practice tracker for guitar and bass. Pick how many days a week you practise, follow a 24-session intermediate course per instrument, and keep your weekly streak.
 
-Plain HTML, CSS and JavaScript. No framework, no build step, no accounts, no tracking. About 104 KB on first load, and it works offline once installed.
+Plain HTML, CSS and JavaScript. No framework, no build step, no accounts, no tracking. About 128 KB on first load, and it works offline once installed.
 
 ## Use it on your phone
 
@@ -12,6 +12,10 @@ Open the site, then:
 - **Android (Chrome):** menu, then Install app.
 
 Progress is stored only on that device. Use **Progress > Export backup** to move it or keep a copy.
+
+## A session
+
+Warm up, learn, drill, use it. Learn ends with a three-question quick check; a missed question comes back in a later warm-up. "Use it" gives a real playing situation, a jam sequence with a backing band made by the app (Listen, Keep it simple, Add the skill, On your own), a play-along video and a task.
 
 ## How it counts
 
@@ -34,9 +38,11 @@ After changing any app file, run `node tools/stamp-sw.mjs` so installed phones p
 |---|---|
 | `js/course.js` | Sessions, drills, tempos and lesson links |
 | `js/schedule.js` | Week, streak and course-position rules |
+| `js/practice.js` | Quiz questions, jam charts and play-along videos |
+| `js/quiz.js`, `js/jam.js` | Comeback rules and the backing band |
 | `js/store.js` | Saving, backup import and link validation |
 | `js/views/` | One file per screen |
 
 ## Credits
 
-Lesson videos belong to their creators and are played from YouTube. Fonts are Archivo and Geist, under the SIL Open Font Licence (see `fonts/`).
+Lesson and play-along videos belong to their creators and are played from YouTube. Fonts are Archivo and Geist, under the SIL Open Font Licence (see `fonts/`).

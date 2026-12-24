@@ -4,8 +4,13 @@ import { PHASES, TOTAL_SESSIONS, splitMinutes, checkedMinutes, suggestAdvance } 
 import { getSession, BLOCKS } from '../course.js';
 import { createMetronome, clampBpm } from '../metronome.js';
 import { safeUrl, youtubeId } from '../store.js';
+import { getPractice } from '../practice.js';
+import { recordAnswer, dueReviews } from '../quiz.js';
+import { stopGroups } from '../jam.js';
+import { questionCard } from './quiz.js';
+import { jamPanel } from './jam.js';
 
-const PHASE_NAMES = { warm: 'Warm up', learn: 'Learn', drill: 'Drill', play: 'Play' };
+const PHASE_NAMES = { warm: 'Warm up', learn: 'Learn', drill: 'Drill', play: 'Use it' };
 
 function phaseTimer(minutes, timers) {
   let id = null;
@@ -40,7 +45,30 @@ function phaseTimer(minutes, timers) {
   return btn;
 }
 
-function videoPanel(ctx, instrument, session) {
+/** The player is only downloaded after a tap. stop() puts the thumbnail back, which ends the sound. */
+function player(id, title, quiet) {
+  const frame = h('div', { class: 'video-frame' });
+  const facade = h('button', { type: 'button', class: 'facade', 'aria-label': `Play here: ${title}` },
+    h('img', { src: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`, alt: '', width: '320', height: '180', loading: 'lazy', decoding: 'async', onerror: (e) => e.target.remove() }),
+    h('span', { class: 'play-dot' }, icon('play')));
+  const stop = () => frame.replaceChildren(facade);
+  facade.addEventListener('click', () => {
+    quiet(stop);
+    frame.replaceChildren(h('iframe', {
+      src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0`,
+      title,
+      allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
+      allowfullscreen: true,
+      referrerpolicy: 'strict-origin-when-cross-origin',
+    }));
+  });
+  stop();
+  return { el: frame, stop };
+}
+
+function videoPanel(ctx, instrument, session, quiet) {
+  let current = null;
+  const stop = () => current?.stop();
   const key = `${instrument}:${session.n}`;
   const host = h('div', { class: 'video' });
 
@@ -51,23 +79,7 @@ function videoPanel(ctx, instrument, session) {
     const caption = swapped ? `Your link · ${new URL(url).hostname.replace('www.', '')}` : `${session.video.channel} · ${session.video.minutes} min`;
     const title = swapped ? 'Your own lesson for this session' : session.video.title;
 
-    const frame = h('div', { class: 'video-frame' });
-    if (id) {
-      const facade = h('button', { type: 'button', class: 'facade', 'aria-label': `Play here: ${title}` },
-        h('img', { src: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`, alt: '', width: '320', height: '180', loading: 'lazy', decoding: 'async', onerror: (e) => e.target.remove() }),
-        h('span', { class: 'play-dot' }, icon('play')));
-      facade.addEventListener('click', () => {
-        // The player is only downloaded after this tap.
-        frame.replaceChildren(h('iframe', {
-          src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0`,
-          title,
-          allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
-          allowfullscreen: true,
-          referrerpolicy: 'strict-origin-when-cross-origin',
-        }));
-      });
-      frame.append(facade);
-    }
+    current = id ? player(id, title, () => quiet(stop)) : null;
 
     const input = h('input', { type: 'text', id: 'swap-url', autocapitalize: 'none', spellcheck: 'false', placeholder: 'https://youtube.com/watch?v=…', autocomplete: 'off', inputmode: 'url' });
     const swapForm = h('form', {
@@ -93,7 +105,7 @@ function videoPanel(ctx, instrument, session) {
       }));
 
     host.replaceChildren(
-      id ? frame : '',
+      current ? current.el : '',
       h('p', { class: 'video-title' }, title),
       h('p', { class: 'muted' }, caption),
       h('div', { class: 'actions' },
@@ -101,10 +113,10 @@ function videoPanel(ctx, instrument, session) {
       h('details', {}, h('summary', {}, icon('link'), 'Swap this lesson'), swapForm));
   };
   draw();
-  return host;
+  return { el: host, stop };
 }
 
-function metronomePanel(ctx, instrument, drill) {
+function metronomePanel(ctx, instrument, drill, quiet) {
   const display = h('output', { class: 'bpm', 'aria-live': 'off' });
   const dots = h('div', { class: 'beats', 'aria-hidden': 'true' }, [0, 1, 2, 3].map(() => h('i')));
   const art = strings(instrument);
@@ -129,12 +141,17 @@ function metronomePanel(ctx, instrument, drill) {
     toggle.setAttribute('aria-pressed', String(metro.running));
   };
 
+  const stop = () => {
+    metro.stop();
+    [...dots.children].forEach((dot) => dot.classList.remove('on'));
+    sync();
+  };
   slider.addEventListener('input', () => set(slider.value));
   toggle.addEventListener('click', async () => {
     if (metro.running) {
-      metro.stop();
-      [...dots.children].forEach((dot) => dot.classList.remove('on'));
+      stop();
     } else {
+      quiet(stop);
       touched = true;
       if (!(await metro.start())) toast('This browser cannot play the metronome.');
     }
@@ -155,7 +172,7 @@ function metronomePanel(ctx, instrument, drill) {
     segmented('Which beats click', [['all', 'Every beat'], ['backbeat', '2 and 4']], 'all', (mode) => metro.setMode(mode), 'metro'),
     toggle);
 
-  return { el, close: () => metro.close(), used: () => (touched ? metro.bpm : null) };
+  return { el, stop, close: () => metro.close(), used: () => (touched ? metro.bpm : null) };
 }
 
 export function sessionView(ctx, instrument, n) {
@@ -169,8 +186,47 @@ export function sessionView(ctx, instrument, n) {
   const draft = state.draft;
   const checks = draft && draft.instrument === instrument && draft.session === n && draft.date === today ? { ...draft.checks } : fresh().checks;
 
-  const video = videoPanel(ctx, instrument, session);
-  const metro = metronomePanel(ctx, instrument, session.drill);
+  const answers = draft && draft.instrument === instrument && draft.session === n && draft.date === today ? { ...draft.answers } : {};
+  const practice = getPractice(instrument, n);
+
+  // One sound at a time: whatever starts, everything else stops.
+  const sources = new Set([stopGroups]);
+  const quiet = (keep) => sources.forEach((stop) => stop !== keep && stop());
+
+  const video = videoPanel(ctx, instrument, session, quiet);
+  const metro = metronomePanel(ctx, instrument, session.drill, quiet);
+  const jam = jamPanel(instrument, practice.jam, { quiet: () => quiet(jam.stop) });
+  const along = player(practice.track.id, practice.track.title, () => quiet(along.stop));
+  [video.stop, metro.stop, jam.stop, along.stop].forEach((stop) => sources.add(stop));
+
+  const saveDraft = () => {
+    state.draft = { ...fresh(), checks: { ...checks }, answers: { ...answers } };
+    commit();
+  };
+
+  // Missed questions from other sessions come back during the warm-up.
+  const comebacks = dueReviews(state.review, instrument, n).map((r) =>
+    questionCard(getPractice(instrument, r.session).quiz[r.q], {
+      instrument,
+      label: `Coming back from session ${r.session}: ${getSession(instrument, r.session).title}`,
+      quiet: () => quiet(stopGroups),
+      onAnswer: (choice) => {
+        state.review = recordAnswer(state.review, instrument, r.session, r.q, choice === 0);
+        commit();
+      },
+    }));
+
+  const quickCheck = practice.quiz.map((question, q) =>
+    questionCard(question, {
+      instrument,
+      chosen: answers[q],
+      quiet: () => quiet(stopGroups),
+      onAnswer: (choice) => {
+        answers[q] = choice;
+        state.review = recordAnswer(state.review, instrument, n, q, choice === 0);
+        saveDraft();
+      },
+    }));
 
   const bar = h('div', { class: 'phase-bar', role: 'progressbar', 'aria-label': 'Session progress', 'aria-valuemin': '0', 'aria-valuemax': '4' }, PHASES.map(() => h('i')));
   const finishBtn = h('button', { type: 'submit', class: 'btn btn-accent' }, h('span', {}, 'Finish session'), icon('check'));
@@ -202,8 +258,7 @@ export function sessionView(ctx, instrument, n) {
       checks[key] = !checks[key];
       check.setAttribute('aria-pressed', String(checks[key]));
       section.classList.toggle('done', checks[key]);
-      state.draft = { ...fresh(), checks: { ...checks } };
-      commit();
+      saveDraft();
       refresh();
       if (checks[key]) navigator.vibrate?.(15);
     });
@@ -221,7 +276,9 @@ export function sessionView(ctx, instrument, n) {
       if (!PHASES.some((p) => checks[p])) return;
       const counted = advance ?? suggestAdvance(checks, rating);
       const bpm = bpmInput.value ? clampBpm(bpmInput.value) : metro.used();
-      state.log.push({ id: newId(), date: ctx.now(), instrument, session: n, minutes, rating, counted, bpm, note: note.value.trim() });
+      const given = Object.values(answers);
+      const quiz = given.length ? { right: given.filter((a) => a === 0).length, total: given.length } : null;
+      state.log.push({ id: newId(), date: ctx.now(), instrument, session: n, minutes, rating, counted, bpm, note: note.value.trim(), quiz });
       state.draft = null;
       if (bpm) state.bpm[instrument] = bpm;
       commit();
@@ -253,10 +310,21 @@ export function sessionView(ctx, instrument, n) {
     h('p', { class: 'meta' }, `${capital(instrument)} · Session ${n} of ${TOTAL_SESSIONS} · ${BLOCKS[session.block].name}${session.checkpoint ? ' · Checkpoint' : ''}`),
     h('p', { class: 'goal' }, session.goal),
     h('div', { class: 'phases' },
-      phase('warm', h('p', {}, session.warm)),
-      phase('learn', video, h('p', {}, h('strong', {}, 'Watch for: '), session.learn)),
+      phase('warm', h('p', {}, session.warm), comebacks),
+      phase('learn', video.el, h('p', {}, h('strong', {}, 'Watch for: '), session.learn), h('h3', {}, 'Quick check'), quickCheck),
       phase('drill', h('h3', {}, session.drill.name), h('p', {}, session.drill.how), metro.el),
-      phase('play', h('p', {}, session.play))),
+      phase('play',
+        h('h3', {}, 'The situation'),
+        h('p', { class: 'scene' }, practice.scene),
+        h('h3', {}, 'Jam with the band'),
+        jam.el,
+        h('h3', {}, 'Play along'),
+        along.el,
+        h('p', { class: 'video-title' }, practice.track.title),
+        h('p', { class: 'muted' }, practice.track.channel),
+        h('div', { class: 'actions' }, extLink(`https://www.youtube.com/watch?v=${practice.track.id}`, { class: 'btn btn-line' }, h('span', {}, 'Open in YouTube'), icon('external'))),
+        h('h3', {}, 'On your own'),
+        h('p', {}, session.play))),
     finish);
 
   refresh();
@@ -283,6 +351,8 @@ export function sessionView(ctx, instrument, n) {
       lock?.release().catch(() => {});
       timers.forEach((stop) => stop());
       metro.close();
+      jam.close();
+      stopGroups();
     },
   };
 }

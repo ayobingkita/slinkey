@@ -1,8 +1,10 @@
-// Checks every lesson video through YouTube's oEmbed endpoint and every library site. Run: node tools/check-links.mjs
+// Checks every lesson and play-along video through YouTube's oEmbed endpoint and every library site. Run: node tools/check-links.mjs
 import { COURSE, SITES } from '../js/course.js';
+import { PRACTICE } from '../js/practice.js';
 
 const jobs = [
   ...Object.entries(COURSE).flatMap(([instrument, list]) => list.map((s) => ({ kind: 'video', label: `${instrument} ${s.n}`, id: s.video.id, channel: s.video.channel }))),
+  ...Object.entries(PRACTICE).flatMap(([instrument, list]) => list.map((p, i) => ({ kind: 'video', label: `${instrument} +${i + 1}`, id: p.track.id, channel: p.track.channel }))),
   ...SITES.map((s) => ({ kind: 'site', label: s.title, url: s.url })),
 ];
 

@@ -42,7 +42,7 @@ export function todayView({ state, today, commit, render }) {
   const done = completed(log, instrument);
   const weeks = streak(log, state.goalHistory, today);
   const art = strings(instrument);
-  const resuming = state.draft?.date === today && state.draft.instrument === instrument && state.draft.session === n && Object.values(state.draft.checks).some(Boolean);
+  const resuming = state.draft?.date === today && state.draft.instrument === instrument && state.draft.session === n && (Object.values(state.draft.checks).some(Boolean) || Object.keys(state.draft.answers).length > 0);
 
   const hero = h('article', { class: 'band hero', onpointerdown: () => pluck(art) },
     art,

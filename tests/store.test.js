@@ -60,14 +60,14 @@ test('bad fields are repaired and bad log rows dropped', () => {
 test('export then import gives the same data', () => {
   const state = st.defaultState(today);
   state.setup = true;
-  state.log.push({ id: 'a', date: today, instrument: 'bass', session: 2, minutes: 45, rating: 'easy', counted: true, bpm: 100, note: 'ok' });
+  state.log.push({ id: 'a', date: today, instrument: 'bass', session: 2, minutes: 45, rating: 'easy', counted: true, bpm: 100, note: 'ok', quiz: { right: 2, total: 3 } });
   assert.deepEqual(st.importJSON(st.exportJSON(state), today), state);
 });
 
-test('import rejects files that are not Woodshed backups', () => {
-  assert.throws(() => st.importJSON('hello', today), /not a Woodshed backup/);
-  assert.throws(() => st.importJSON('{"a":1}', today), /not a Woodshed backup/);
-  assert.throws(() => st.importJSON(JSON.stringify({ app: 'woodshed', data: { v: 99 } }), today), /newer version/);
+test('import rejects files that are not SLINKEY backups', () => {
+  assert.throws(() => st.importJSON('hello', today), /not a SLINKEY backup/);
+  assert.throws(() => st.importJSON('{"a":1}', today), /not a SLINKEY backup/);
+  assert.throws(() => st.importJSON(JSON.stringify({ app: 'slinkey', data: { v: 99 } }), today), /newer version/);
 });
 
 test('safeUrl accepts web links only', () => {
@@ -96,4 +96,50 @@ test('the start date survives a round trip and is repaired when bad', () => {
   // Older data without it: the first practice entry is the best evidence.
   const log = [{ id: 'a', date: '2026-12-10', instrument: 'bass', session: 1, minutes: 20 }];
   assert.equal(st.sanitize({ v: 1, log }, today).since, '2026-12-10');
+});
+
+test('progress saved under the old name is copied across and the old copy is left alone', () => {
+  const old = { ...st.defaultState(today), setup: true, instrument: 'bass' };
+  const storage = memory({ 'woodshed:v1': JSON.stringify(old) });
+  const { state, recovered } = st.load(storage, today);
+  assert.equal(st.KEY, 'slinkey:v1');
+  assert.equal(state.instrument, 'bass');
+  assert.equal(recovered, false);
+  assert.equal(JSON.parse(storage.getItem('slinkey:v1')).instrument, 'bass');
+  assert.equal(storage.getItem('woodshed:v1'), JSON.stringify(old));
+});
+
+test('once copied, the old name is never read again', () => {
+  const storage = memory({
+    'woodshed:v1': JSON.stringify({ ...st.defaultState(today), instrument: 'bass' }),
+    'slinkey:v1': JSON.stringify({ ...st.defaultState(today), instrument: 'guitar' }),
+  });
+  assert.equal(st.load(storage, today).state.instrument, 'guitar');
+});
+
+test('backups carry the new name and old ones still import', () => {
+  const state = st.defaultState(today);
+  assert.equal(JSON.parse(st.exportJSON(state)).app, 'slinkey');
+  assert.equal(st.importJSON(JSON.stringify({ app: 'woodshed', data: state }), today).v, st.VERSION);
+});
+
+test('comeback questions, quiz scores and half-finished answers survive, junk does not', () => {
+  const state = st.sanitize({
+    v: 1,
+    review: [{ instrument: 'guitar', session: 2, q: 1 }, { instrument: 'guitar', session: 2, q: 1 }, { instrument: 'drums', session: 1, q: 0 }, { instrument: 'bass', session: 30, q: 0 }, { instrument: 'bass', session: 3, q: 7 }, null],
+    log: [
+      { date: '2026-12-21', instrument: 'guitar', session: 1, quiz: { right: 2, total: 3 } },
+      { date: '2026-12-21', instrument: 'guitar', session: 2, quiz: { right: 9, total: 3 } },
+    ],
+    draft: { instrument: 'guitar', session: 3, date: today, checks: { warm: true }, answers: { 0: 0, 1: 2, 5: 1, 2: 'x' } },
+  }, today);
+  assert.deepEqual(state.review, [{ instrument: 'guitar', session: 2, q: 1 }]);
+  assert.deepEqual(state.log.map((e) => e.quiz), [{ right: 2, total: 3 }, null]);
+  assert.deepEqual(state.draft.answers, { 0: 0, 1: 2 });
+});
+
+test('data saved before quizzes existed gets empty ones', () => {
+  const state = st.sanitize({ v: 1, log: [{ date: '2026-12-21', instrument: 'guitar', session: 1 }] }, today);
+  assert.deepEqual(state.review, []);
+  assert.equal(state.log[0].quiz, null);
 });

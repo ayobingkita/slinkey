@@ -30,4 +30,4 @@ createServer(async (req, res) => {
     res.writeHead(404, { 'content-type': 'text/plain' });
     res.end('Not found');
   }
-}).listen(port, '127.0.0.1', () => console.log(`Woodshed on http://127.0.0.1:${port}`));
+}).listen(port, '127.0.0.1', () => console.log(`SLINKEY on http://127.0.0.1:${port}`));

@@ -21,6 +21,6 @@ export function assetHash() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  writeFileSync(new URL('sw.js', root), sw().replace(/const VERSION = '[^']*';/, `const VERSION = 'woodshed-${assetHash()}';`));
-  console.log(`sw.js stamped woodshed-${assetHash()}`);
+  writeFileSync(new URL('sw.js', root), sw().replace(/const VERSION = '[^']*';/, `const VERSION = 'slinkey-${assetHash()}';`));
+  console.log(`sw.js stamped slinkey-${assetHash()}`);
 }
