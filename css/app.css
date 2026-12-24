@@ -320,7 +320,7 @@ input[type='range'] { width: 100%; height: 44px; accent-color: var(--accent); }
 .import { display: contents; }
 .notice { font-weight: 550; flex-basis: 100%; }
 
-.setup { max-width: 640px; }
+.setup { max-width: 460px; }
 .setup .segmented { max-width: 460px; }
 .setup .actions .btn { min-height: 56px; width: 100%; max-width: 460px; }
 
