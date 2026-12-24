@@ -1,0 +1,127 @@
+import { h, button, segmented, confirmButton, toast, formatDate, capital } from '../ui.js';
+import { history, streak, completed, bestBpm, setGoal, TOTAL_SESSIONS } from '../schedule.js';
+import { getSession } from '../course.js';
+import { exportJSON, importJSON, defaultState, MINUTES } from '../store.js';
+import { dayPicker } from './setup.js';
+import { app } from '../app.js';
+
+/** File picker that previews a backup and asks before replacing anything. */
+export function importBackup(onDone) {
+  const host = h('span', { class: 'import' });
+  const input = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, tabindex: '-1' });
+  const pick = button('Import a backup', { variant: 'line', onclick: () => input.click() });
+  input.addEventListener('change', async () => {
+    const file = input.files[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      if (file.size > 2_000_000) throw new Error('That file is too large to be a Woodshed backup.');
+      const data = importJSON(await file.text());
+      const replace = () => {
+        app.replaceState(data);
+        onDone();
+      };
+      if (!app.state.setup && !app.state.log.length) return replace();
+      host.replaceChildren(
+        h('span', { class: 'notice', role: 'alert' }, `Backup has ${data.log.length} practice entries. Replace what is on this device?`),
+        button('Replace', { variant: 'accent', onclick: replace }),
+        button('Cancel', { variant: 'line', onclick: () => host.replaceChildren(input, pick) }));
+    } catch (error) {
+      toast(error.message);
+    }
+  });
+  host.append(input, pick);
+  return host;
+}
+
+function download(state, today) {
+  const href = URL.createObjectURL(new Blob([exportJSON(state)], { type: 'application/json' }));
+  const a = h('a', { href, download: `woodshed-${today}.json` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
+
+function chart(weeks) {
+  return h('figure', { class: 'chart' },
+    h('div', { class: 'columns', 'aria-hidden': 'true' }, weeks.map((w, i) => {
+      const column = h('div', { class: `column${w.met ? ' met' : ''}` },
+        h('div', { class: 'cells' }, Array.from({ length: 7 }, (_, d) => h('i', { class: `${d < w.practiced ? 'on' : ''}${d === w.goal - 1 ? ' goal-line' : ''}` }))),
+        h('span', {}, i % 3 === 2 ? formatDate(w.weekStart, 'date') : ''));
+      column.style.setProperty('--i', i);
+      return column;
+    })),
+    h('figcaption', { class: 'muted' }, 'Days practised in each of the last 12 weeks. The line marks your goal; yellow weeks met it.'),
+    h('table', { class: 'sr-only' },
+      h('caption', {}, 'Practice by week'),
+      h('thead', {}, h('tr', {}, ['Week of', 'Days', 'Goal', 'Minutes'].map((t) => h('th', { scope: 'col' }, t)))),
+      h('tbody', {}, weeks.map((w) => h('tr', {}, [formatDate(w.weekStart, 'date'), w.practiced, w.goal, w.minutes].map((v) => h('td', {}, String(v))))))));
+}
+
+export function progressView({ state, today, commit, render, go }) {
+  const { log } = state;
+  const weeks = history(log, state.goalHistory, today, 12);
+  const minutes = log.reduce((a, e) => a + e.minutes, 0);
+  const run = streak(log, state.goalHistory, today);
+  const facts = [
+    ['Week streak', `${run}`],
+    ['Minutes practised', `${minutes}`],
+    ['Guitar sessions', `${completed(log, 'guitar').size} of ${TOTAL_SESSIONS}`],
+    ['Bass sessions', `${completed(log, 'bass').size} of ${TOTAL_SESSIONS}`],
+    ['Best guitar tempo', bestBpm(log, 'guitar') ? `${bestBpm(log, 'guitar')} BPM` : 'Not yet'],
+    ['Best bass tempo', bestBpm(log, 'bass') ? `${bestBpm(log, 'bass')} BPM` : 'Not yet'],
+  ];
+
+  const recent = [...log].reverse().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 15);
+  const logList = recent.length
+    ? h('ul', { class: 'log' }, recent.map((e) => h('li', {},
+        h('div', {},
+          h('span', { class: 'link-title' }, getSession(e.instrument, e.session).title),
+          h('span', { class: 'muted' }, [formatDate(e.date, 'full'), capital(e.instrument), `${e.minutes} min`, e.rating && `felt ${e.rating === 'right' ? 'just right' : e.rating}`, e.bpm && `${e.bpm} BPM`, !e.counted && 'repeat queued'].filter(Boolean).join(' · ')),
+          e.note && h('q', {}, e.note)),
+        confirmButton('Remove', 'Tap to remove', () => {
+          state.log = state.log.filter((x) => x.id !== e.id);
+          commit();
+          render();
+        }))))
+    : h('p', { class: 'empty' }, 'Your practice log starts with your first finished session.');
+
+  const el = h('div', { class: 'page progress' },
+    h('header', { class: 'page-head' }, h('h1', {}, 'Progress')),
+    chart(weeks),
+    h('dl', { class: 'facts' }, facts.map(([term, value]) => h('div', {}, h('dt', {}, term), h('dd', {}, value)))),
+    h('section', {}, h('h2', {}, 'Recent practice'), logList),
+    h('section', { class: 'settings' },
+      h('h2', {}, 'Settings'),
+      h('h3', {}, 'Practice days'),
+      dayPicker(state.weekdays, (days) => {
+        if (!days.length) return;
+        state.weekdays = days;
+        state.goalHistory = setGoal(state.goalHistory, today, days.length);
+        commit();
+        render();
+      }),
+      h('p', { class: 'muted' }, 'A new goal applies from this week. Earlier weeks keep their old goal.'),
+      h('h3', {}, 'Minutes per session'),
+      segmented('Minutes per session', MINUTES.map((m) => [m, `${m}`]), state.minutes, (v) => {
+        state.minutes = v;
+        commit();
+      }, 'minutes'),
+      h('h3', {}, 'Your data'),
+      h('p', { class: 'muted' }, 'Saved only on this device. Export a backup now and then, or to move to another phone.'),
+      h('div', { class: 'actions' },
+        button('Export backup', { variant: 'ink', onclick: () => download(state, today) }),
+        importBackup(() => {
+          toast('Backup restored.');
+          render();
+        }),
+        confirmButton('Erase all data', 'Tap again to erase everything', () => {
+          app.replaceState(defaultState(today));
+          go('#setup');
+        }, { variant: 'line danger' })),
+      h('h3', {}, 'Put it on your home screen'),
+      h('p', { class: 'muted' }, 'iPhone: open in Safari, tap Share, then Add to Home Screen. Android: open in Chrome, tap the menu, then Install app or Add to Home screen. It then works offline.')));
+
+  return { el, title: 'Progress' };
+}

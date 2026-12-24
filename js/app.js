@@ -1,0 +1,135 @@
+// Holds the state, routes on the URL hash, and draws one view at a time.
+import { dateKey } from './schedule.js';
+import { load, save, KEY, INSTRUMENTS } from './store.js';
+import { h, icon, toast, reducedMotion } from './ui.js';
+import { setupView } from './views/setup.js';
+import { todayView } from './views/today.js';
+import { neckView } from './views/neck.js';
+import { sessionView } from './views/session.js';
+import { libraryView } from './views/library.js';
+import { progressView } from './views/progress.js';
+
+// Touching localStorage itself throws when storage is blocked.
+const storage = (() => {
+  try {
+    return window.localStorage;
+  } catch {
+    return { getItem: () => null, setItem: () => { throw new Error('blocked'); } };
+  }
+})();
+
+const boot = load(storage);
+let warnedAboutStorage = false;
+
+export const app = {
+  state: boot.state,
+  replaceState(next) {
+    this.state = next;
+    commit();
+  },
+};
+
+function commit() {
+  if (!save(storage, app.state) && !warnedAboutStorage) {
+    warnedAboutStorage = true;
+    toast('This browser is blocking storage, so progress will be lost when you close it.');
+  }
+}
+
+const NAV = [['today', 'Today'], ['course', 'Course'], ['library', 'Library'], ['progress', 'Progress']];
+const view = document.getElementById('view');
+const nav = document.getElementById('nav');
+let cleanup = null;
+let shownRoute = null;
+let shownDay = dateKey();
+
+nav.append(
+  h('a', { class: 'brand', href: '#today' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), 'Woodshed'),
+  ...NAV.map(([route, label]) => h('a', { class: 'tab', href: `#${route}`, 'data-route': route }, icon(route === 'course' ? 'neck' : route), h('span', {}, label))));
+
+const go = (hash) => {
+  if (location.hash === hash) draw(true);
+  else location.hash = hash;
+};
+
+function parseRoute() {
+  const [name = 'today', a, b] = location.hash.slice(1).split('/');
+  if (!app.state.setup) return { name: 'setup' };
+  if (name === 'session' && INSTRUMENTS.includes(a)) return { name, instrument: a, n: Number(b) };
+  return { name: ['course', 'library', 'progress', 'setup'].includes(name) ? name : 'today' };
+}
+
+function build(route) {
+  const today = dateKey();
+  shownDay = today;
+  const ctx = { state: app.state, today, now: dateKey, commit, go, render: () => draw(false) };
+  if (route.name === 'session') {
+    if (app.state.instrument !== route.instrument) {
+      app.state.instrument = route.instrument;
+      commit();
+    }
+    return sessionView(ctx, route.instrument, route.n) ?? todayView(ctx);
+  }
+  return { setup: setupView, today: todayView, course: neckView, library: libraryView, progress: progressView }[route.name](ctx);
+}
+
+function paint(route, isNewPage) {
+  const focusKey = document.activeElement?.dataset?.key;
+  const scroll = window.scrollY;
+  cleanup?.();
+  const page = build(route);
+  cleanup = page.cleanup ?? null;
+
+  document.documentElement.dataset.instrument = app.state.instrument;
+  document.documentElement.dataset.route = route.name;
+  document.title = `${page.title} · Woodshed`;
+  for (const tab of nav.querySelectorAll('.tab')) {
+    if (tab.dataset.route === route.name) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  }
+  page.el.classList.toggle('enter', isNewPage);
+  view.replaceChildren(page.el);
+
+  if (isNewPage) {
+    window.scrollTo(0, 0);
+    if (shownRoute !== null) view.focus({ preventScroll: true });
+  } else {
+    window.scrollTo(0, scroll);
+    if (focusKey) view.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
+  }
+}
+
+function draw(forceNew) {
+  const route = parseRoute();
+  const id = `${route.name}/${route.instrument ?? ''}/${route.n ?? ''}`;
+  const isNewPage = forceNew || id !== shownRoute;
+  if (isNewPage && shownRoute !== null && document.startViewTransition && !reducedMotion()) {
+    // A second tap mid-animation skips the first transition; the page still paints, so ignore that rejection.
+    document.startViewTransition(() => paint(route, true)).ready.catch(() => {});
+  } else {
+    paint(route, isNewPage);
+  }
+  shownRoute = id;
+}
+
+document.querySelector('.skip').addEventListener('click', (event) => {
+  event.preventDefault(); // keep the hash, which is the route
+  view.focus();
+});
+window.addEventListener('hashchange', () => draw(false));
+document.addEventListener('visibilitychange', () => {
+  // Left open overnight: refresh the week, but never wipe a session in progress.
+  if (document.visibilityState === 'visible' && dateKey() !== shownDay && !location.hash.startsWith('#session')) draw(false);
+});
+window.addEventListener('storage', (event) => {
+  if (event.key !== KEY) return;
+  app.state = load(storage).state; // another tab saved
+  draw(false);
+});
+
+draw(false);
+if (boot.recovered) toast('Saved data could not be read, so Woodshed started fresh. A copy was kept on this device.');
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}

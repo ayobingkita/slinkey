@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as st from '../js/store.js';
+
+const memory = (init = {}) => {
+  const m = new Map(Object.entries(init));
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), map: m };
+};
+const today = '2026-12-24';
+
+test('a fresh device gets a default state that still needs setup', () => {
+  const { state, recovered } = st.load(memory(), today);
+  assert.equal(state.setup, false);
+  assert.equal(state.v, st.VERSION);
+  assert.equal(recovered, false);
+});
+
+test('save then load round-trips', () => {
+  const storage = memory();
+  const state = st.defaultState(today);
+  state.setup = true;
+  state.instrument = 'bass';
+  assert.equal(st.save(storage, state), true);
+  assert.deepEqual(st.load(storage, today).state, state);
+});
+
+test('corrupt data is kept as a backup and replaced, not lost', () => {
+  const storage = memory({ [st.KEY]: '{not json' });
+  const { state, recovered } = st.load(storage, today);
+  assert.equal(recovered, true);
+  assert.equal(state.setup, false);
+  assert.equal(storage.getItem(st.BACKUP_KEY), '{not json');
+});
+
+test('save reports failure when storage is full or blocked', () => {
+  const storage = { setItem() { throw new Error('quota'); } };
+  assert.equal(st.save(storage, st.defaultState(today)), false);
+});
+
+test('bad fields are repaired and bad log rows dropped', () => {
+  const state = st.sanitize({
+    v: 1, setup: true, instrument: 'drums', weekdays: [4, 0, 0, 9, 'x'], minutes: 7,
+    log: [
+      { id: 'a', date: '2026-12-21', instrument: 'guitar', session: 1, minutes: 30, counted: true },
+      { id: 'b', date: 'yesterday', instrument: 'guitar', session: 2 },
+      { id: 'c', date: '2026-12-21', instrument: 'guitar', session: 99 },
+      null,
+    ],
+    customLinks: [{ id: 'l', title: 'x', url: 'javascript:alert(1)', instrument: 'guitar' }],
+  }, today);
+  assert.equal(state.instrument, 'guitar');
+  assert.deepEqual(state.weekdays, [0, 4]);
+  assert.equal(state.minutes, 30);
+  assert.equal(state.log.length, 1);
+  assert.equal(state.log[0].rating, null);
+  assert.deepEqual(state.customLinks, []);
+  assert.ok(state.goalHistory.length >= 1);
+});
+
+test('export then import gives the same data', () => {
+  const state = st.defaultState(today);
+  state.setup = true;
+  state.log.push({ id: 'a', date: today, instrument: 'bass', session: 2, minutes: 45, rating: 'easy', counted: true, bpm: 100, note: 'ok' });
+  assert.deepEqual(st.importJSON(st.exportJSON(state), today), state);
+});
+
+test('import rejects files that are not Woodshed backups', () => {
+  assert.throws(() => st.importJSON('hello', today), /not a Woodshed backup/);
+  assert.throws(() => st.importJSON('{"a":1}', today), /not a Woodshed backup/);
+  assert.throws(() => st.importJSON(JSON.stringify({ app: 'woodshed', data: { v: 99 } }), today), /newer version/);
+});
+
+test('safeUrl accepts web links only', () => {
+  assert.equal(st.safeUrl('https://youtu.be/abc'), 'https://youtu.be/abc');
+  assert.equal(st.safeUrl('youtube.com/watch?v=x'), 'https://youtube.com/watch?v=x');
+  assert.equal(st.safeUrl('javascript:alert(1)'), null);
+  assert.equal(st.safeUrl('data:text/html,x'), null);
+  assert.equal(st.safeUrl('   '), null);
+  assert.equal(st.safeUrl('not a url'), null);
+});
+
+test('youtubeId reads the usual link shapes and nothing else', () => {
+  const id = 'jTCyiq5mjn8';
+  for (const u of [`https://www.youtube.com/watch?v=${id}&t=3`, `https://youtu.be/${id}?si=1`, `https://www.youtube.com/shorts/${id}`, `https://m.youtube.com/watch?v=${id}`, `https://www.youtube.com/embed/${id}`]) {
+    assert.equal(st.youtubeId(u), id, u);
+  }
+  assert.equal(st.youtubeId('https://example.com/watch?v=jTCyiq5mjn8'), null);
+  assert.equal(st.youtubeId('https://youtube.com/@channel'), null);
+  assert.equal(st.youtubeId('nonsense'), null);
+});
+
+test('the start date survives a round trip and is repaired when bad', () => {
+  assert.equal(st.defaultState(today).since, today);
+  assert.equal(st.sanitize({ v: 1, since: '2026-12-01' }, today).since, '2026-12-01');
+  assert.equal(st.sanitize({ v: 1, since: 'soon' }, today).since, today);
+  // Older data without it: the first practice entry is the best evidence.
+  const log = [{ id: 'a', date: '2026-12-10', instrument: 'bass', session: 1, minutes: 20 }];
+  assert.equal(st.sanitize({ v: 1, log }, today).since, '2026-12-10');
+});
