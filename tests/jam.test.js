@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseChord, chordNotes, STYLES, barEvents, STAGES, barsPerStage, nextBar } from '../js/jam.js';
+import { parseChord, chordNotes, STYLES, barEvents, STAGES, barsPerStage, nextBar, stringSamples } from '../js/jam.js';
 
 test('chord names become pitch classes', () => {
   assert.deepEqual(parseChord('C'), { root: 0, tones: [0, 4, 7] });
@@ -36,4 +36,22 @@ test('four stages run in order and stop at the end', () => {
   assert.deepEqual(nextBar({ stage: 0, bar: 7 }, 4), { stage: 1, bar: 0 });
   assert.equal(nextBar({ stage: 3, bar: 7 }, 4), null);
   assert.deepEqual(nextBar({ stage: 2, bar: 7 }, 4, true), { stage: 2, bar: 0 });
+});
+
+test('a voicing is strummed where the chord stab would be', () => {
+  const strums = barEvents('rock', 'Cadd9', 'guitar', [48, 52, 55, 62, 64]).filter((e) => e.voice === 'strum');
+  assert.deepEqual(strums.map((e) => e.step), STYLES.rock.chord);
+  assert.deepEqual(strums[0].notes, [48, 52, 55, 62, 64]);
+  assert.equal(barEvents('rock', 'C', 'guitar').filter((e) => e.voice === 'strum').length, 0);
+});
+
+test('a plucked string starts loud, dies away and repeats at its pitch', () => {
+  let n = 0;
+  const random = () => ((n = (n * 75 + 74) % 65537) / 65537);
+  const { samples, rate } = stringSamples(220, 22050, 1, random);
+  assert.equal(samples.length, 22050);
+  const loud = (from) => Math.max(...samples.slice(from, from + 500).map(Math.abs));
+  assert.ok(loud(0) > 0.5 && loud(21000) < loud(0) / 3, `${loud(0)} then ${loud(21000)}`);
+  assert.ok(samples.every((s) => Math.abs(s) <= 1));
+  assert.ok(Math.abs(rate - 220) / 220 < 0.02, `buffer pitch ${rate}`);
 });

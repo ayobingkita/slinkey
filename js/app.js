@@ -1,6 +1,6 @@
 // Holds the state, routes on the URL hash, and draws one view at a time.
-import { dateKey } from './schedule.js';
-import { load, save, KEY, INSTRUMENTS } from './store.js';
+import { dateKey, played } from './schedule.js';
+import { load, save, KEY, TRACKS } from './store.js';
 import { h, icon, toast, reducedMotion } from './ui.js';
 import { setupView } from './views/setup.js';
 import { todayView } from './views/today.js';
@@ -8,6 +8,7 @@ import { neckView } from './views/neck.js';
 import { sessionView } from './views/session.js';
 import { libraryView } from './views/library.js';
 import { progressView } from './views/progress.js';
+import { sketchView } from './views/sketch.js';
 
 // Touching localStorage itself throws when storage is blocked.
 const storage = (() => {
@@ -32,7 +33,7 @@ export const app = {
 function commit() {
   if (!save(storage, app.state) && !warnedAboutStorage) {
     warnedAboutStorage = true;
-    toast('This browser is blocking storage, so your progress will be lost when you close it.');
+    toast('This browser is blocking storage, so your progress will be lost when you close it. Leave private browsing or allow storage to keep it.');
   }
 }
 
@@ -44,7 +45,7 @@ let shownRoute = null;
 let shownDay = dateKey();
 
 nav.append(
-  h('a', { class: 'brand', href: '#today' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), 'Slinkey'),
+  h('a', { class: 'brand', href: '#today', translate: 'no' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), 'Slinkey'),
   ...NAV.map(([route, label]) => h('a', { class: 'tab', href: `#${route}`, 'data-route': route }, icon(route === 'course' ? 'neck' : route), h('span', {}, label))));
 
 const go = (hash) => {
@@ -52,25 +53,38 @@ const go = (hash) => {
   else location.hash = hash;
 };
 
+// A hand-edited address can hold a broken % escape.
+const decode = (part = '') => {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return '';
+  }
+};
+
 function parseRoute() {
   const [name = 'today', a, b] = location.hash.slice(1).split('/');
   if (!app.state.setup) return { name: 'setup' };
-  if (name === 'session' && INSTRUMENTS.includes(a)) return { name, instrument: a, n: Number(b) };
-  return { name: ['course', 'library', 'progress', 'setup'].includes(name) ? name : 'today' };
+  if (name === 'session' && TRACKS.includes(a)) return { name, instrument: a, n: Number(b) };
+  if (name === 'library') return { name, filter: a, query: decode(b) };
+  return { name: ['course', 'progress', 'setup', 'sketch'].includes(name) ? name : 'today' };
 }
 
 function build(route) {
   const today = dateKey();
   shownDay = today;
-  const ctx = { state: app.state, today, now: dateKey, commit, go, render: () => draw(false) };
+  const ctx = { state: app.state, today, route, now: dateKey, commit, go, render: () => draw(false) };
   if (route.name === 'session') {
-    if (app.state.instrument !== route.instrument) {
-      app.state.instrument = route.instrument;
+    // Opening a session picks its instrument, and for guitar which of the two courses is showing.
+    const instrument = played(route.instrument);
+    const songwriter = instrument === 'guitar' ? route.instrument === 'chords' : app.state.songwriter;
+    if (app.state.instrument !== instrument || app.state.songwriter !== songwriter) {
+      Object.assign(app.state, { instrument, songwriter });
       commit();
     }
     return sessionView(ctx, route.instrument, route.n) ?? todayView(ctx);
   }
-  return { setup: setupView, today: todayView, course: neckView, library: libraryView, progress: progressView }[route.name](ctx);
+  return { setup: setupView, today: todayView, course: neckView, library: libraryView, progress: progressView, sketch: sketchView }[route.name](ctx);
 }
 
 function paint(route, isNewPage) {
@@ -82,6 +96,8 @@ function paint(route, isNewPage) {
 
   document.documentElement.dataset.instrument = app.state.instrument;
   document.documentElement.dataset.route = route.name;
+  // The browser bar matches the page behind it: ink in a session, paper elsewhere.
+  document.querySelector('meta[name="theme-color"]').content = route.name === 'session' ? '#0e0e0e' : '#f2f1ec';
   document.title = `${page.title} · SLINKEY`;
   for (const tab of nav.querySelectorAll('.tab')) {
     if (tab.dataset.route === route.name) tab.setAttribute('aria-current', 'page');

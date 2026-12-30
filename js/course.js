@@ -1,6 +1,8 @@
 // Intermediate course: 6 blocks x 4 sessions per instrument. Videos belong to their creators.
 // Row: title, [youtubeId, channel, minutes, title], goal, warm-up, what to watch for, [drill, how, startBpm, targetBpm], play task.
 
+import { CHORD_BLOCKS, CHORD_COURSE } from './chords.js';
+
 export const BLOCKS = [
   { name: 'Neck', aim: 'Find any note or chord shape without hunting.' },
   { name: 'Hands', aim: 'Play cleanly and evenly, with control.' },
@@ -318,7 +320,9 @@ const build = (rows) =>
     play,
   }));
 
-export const COURSE = { guitar: build(guitar), bass: build(bass) };
+export const COURSE = { guitar: build(guitar), bass: build(bass), chords: CHORD_COURSE };
+
+export const blocksFor = (course) => (course === 'chords' ? CHORD_BLOCKS : BLOCKS);
 
 export const getSession = (instrument, n) => COURSE[instrument]?.[n - 1] ?? null;
 

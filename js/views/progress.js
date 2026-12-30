@@ -8,24 +8,33 @@ import { app } from '../app.js';
 /** File picker that previews a backup and asks before replacing anything. */
 export function importBackup(onDone) {
   const host = h('span', { class: 'import' });
-  const input = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, tabindex: '-1' });
-  const pick = button('Import a backup', { variant: 'line', onclick: () => input.click() });
+  const input = h('input', { type: 'file', name: 'backup', autocomplete: 'off', accept: 'application/json,.json', hidden: true, tabindex: '-1' });
+  const pick = button('Import a backup', { variant: 'line', 'data-key': 'import', onclick: () => input.click() });
   input.addEventListener('change', async () => {
     const file = input.files[0];
     input.value = '';
     if (!file) return;
     try {
-      if (file.size > 2_000_000) throw new Error('That file is too large to be a SLINKEY backup.');
+      if (file.size > 2_000_000) throw new Error('That file is too large to be a SLINKEY backup. Pick the .json file you exported.');
       const data = importJSON(await file.text());
       const replace = () => {
         app.replaceState(data);
         onDone();
       };
       if (!app.state.setup && !app.state.log.length) return replace();
+      const cancel = button('Cancel', {
+        variant: 'line',
+        onclick: () => {
+          host.replaceChildren(input, pick);
+          pick.focus();
+        },
+      });
+      const entries = `${data.log.length} practice ${data.log.length === 1 ? 'entry' : 'entries'}`;
       host.replaceChildren(
-        h('span', { class: 'notice', role: 'alert' }, `Backup has ${data.log.length} practice entries. Replace what is on this device?`),
-        button('Replace', { variant: 'accent', onclick: replace }),
-        button('Cancel', { variant: 'line', onclick: () => host.replaceChildren(input, pick) }));
+        h('span', { class: 'notice', role: 'alert' }, `Backup has ${entries}. Replace what is on this device?`),
+        button('Replace data', { variant: 'accent', 'data-key': 'import', onclick: replace }),
+        cancel);
+      cancel.focus();
     } catch (error) {
       toast(error.message);
     }
@@ -70,32 +79,35 @@ export function progressView({ state, today, commit, render, go }) {
     ['Week streak', `${run}`],
     ['Quick check answers', answered ? `${quizzes.reduce((a, e) => a + e.quiz.right, 0)} of ${answered} right` : 'Not yet'],
     ['Questions coming back', `${state.review.length}`],
-    ['Minutes practised', `${minutes}`],
+    ['Minutes practised', new Intl.NumberFormat('en-GB').format(minutes)],
     ['Guitar sessions', `${completed(log, 'guitar').size} of ${TOTAL_SESSIONS}`],
     ['Bass sessions', `${completed(log, 'bass').size} of ${TOTAL_SESSIONS}`],
-    ['Best guitar tempo', bestBpm(log, 'guitar') ? `${bestBpm(log, 'guitar')} BPM` : 'Not yet'],
-    ['Best bass tempo', bestBpm(log, 'bass') ? `${bestBpm(log, 'bass')} BPM` : 'Not yet'],
+    ['Chord sessions', `${completed(log, 'chords').size} of ${TOTAL_SESSIONS}`],
+    ['Best guitar tempo', bestBpm(log, 'guitar') ? `${bestBpm(log, 'guitar')}\u00a0BPM` : 'Not yet'],
+    ['Best bass tempo', bestBpm(log, 'bass') ? `${bestBpm(log, 'bass')}\u00a0BPM` : 'Not yet'],
   ];
 
   const recent = [...log].reverse().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 15);
   const logList = recent.length
-    ? h('ul', { class: 'log' }, recent.map((e) => h('li', {},
+    ? h('ul', { class: 'log' }, recent.map((e, i) => h('li', {},
         h('div', {},
           h('span', { class: 'link-title' }, getSession(e.instrument, e.session).title),
-          h('span', { class: 'muted' }, [formatDate(e.date, 'full'), capital(e.instrument), `${e.minutes} min`, e.rating && `felt ${e.rating === 'right' ? 'just right' : e.rating}`, e.bpm && `${e.bpm} BPM`, e.quiz && `quiz ${e.quiz.right}/${e.quiz.total}`, !e.counted && 'repeat queued'].filter(Boolean).join(' · ')),
+          h('span', { class: 'muted' }, [formatDate(e.date, 'full'), capital(e.instrument), `${e.minutes}\u00a0min`, e.rating && `felt ${e.rating === 'right' ? 'just right' : e.rating}`, e.bpm && `${e.bpm}\u00a0BPM`, e.quiz && `quiz ${e.quiz.right}/${e.quiz.total}`, !e.counted && 'repeat queued'].filter(Boolean).join(' · ')),
           e.note && h('q', {}, e.note)),
         confirmButton('Remove', 'Tap to remove', () => {
           state.log = state.log.filter((x) => x.id !== e.id);
           commit();
           render();
-        }))))
+          const left = document.querySelectorAll('.log button');
+          (left[Math.min(i, left.length - 1)] ?? document.getElementById('recent')).focus();
+        }, { context: `${getSession(e.instrument, e.session).title}, ${formatDate(e.date, 'full')}` }))))
     : h('p', { class: 'empty' }, 'Your practice log starts with your first finished session.');
 
   const el = h('div', { class: 'page progress' },
     h('header', { class: 'page-head' }, h('h1', {}, 'Progress')),
     chart(weeks),
     h('dl', { class: 'facts' }, facts.map(([term, value]) => h('div', {}, h('dt', {}, term), h('dd', {}, value)))),
-    h('section', {}, h('h2', {}, 'Recent practice'), logList),
+    h('section', {}, h('h2', { id: 'recent', tabindex: '-1' }, 'Recent practice'), logList),
     h('section', { class: 'settings' },
       h('h2', {}, 'Settings'),
       h('h3', {}, 'Practice days'),

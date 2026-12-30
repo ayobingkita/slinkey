@@ -2,7 +2,7 @@
 
 SLINKEY helps you practise guitar and bass. You choose your days, work through 24 intermediate sessions for each instrument, and try to meet your goal every week.
 
-It’s written in plain HTML, CSS and JavaScript with no build step. There are no accounts or tracking, the first load is about 128 KB, and it works offline once installed.
+It’s written in plain HTML, CSS and JavaScript with no build step. There are no accounts or tracking, the first load is under 165 KB, and it works offline once installed.
 
 ## Use it on your phone
 
@@ -12,6 +12,10 @@ Open the site, then:
 - **Android (Chrome):** menu, then Install app.
 
 Progress is stored only on that device. Use **Progress > Export backup** to move it or keep a copy.
+
+## Songwriter mode
+
+With Guitar chosen, switch on **Songwriter mode** to swap the guitar course for 24 sessions on chords: colour notes, voicings, inversions, sequences, other tunings and whole songs. Each has chord diagrams you can tap to hear, a tuning helper where needed, a writing task and tips. The sketchpad puts chords in a row, loops them and saves your ideas. Your normal guitar course keeps its own progress.
 
 ## A session
 
@@ -37,6 +41,8 @@ After changing any app file, run `node tools/stamp-sw.mjs` so installed phones p
 | Where | What |
 |---|---|
 | `js/course.js` | Sessions, drills, tempos and lesson links |
+| `js/chords.js` | Songwriter mode sessions, shapes and questions |
+| `js/voicing.js` | Tunings and what each chord shape sounds |
 | `js/schedule.js` | Week, streak and course-position rules |
 | `js/practice.js` | Quiz questions, jam charts and play-along videos |
 | `js/quiz.js`, `js/jam.js` | Comeback rules and the backing band |

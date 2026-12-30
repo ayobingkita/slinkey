@@ -74,21 +74,24 @@ export function segmented(label, options, value, onchange, keyPrefix) {
 }
 
 /** A button that needs a second tap before doing something destructive. */
-export function confirmButton(label, confirmLabel, action, { variant = 'line', ...rest } = {}) {
+export function confirmButton(label, confirmLabel, action, { variant = 'line', context, ...rest } = {}) {
   let armed = false;
+  let armedAt = 0;
   let timer = null;
-  const text = h('span', {}, label);
+  const text = h('span', { 'aria-live': 'polite' }, label);
   const btn = h('button', {
     type: 'button',
     class: `btn btn-${variant}`,
     ...rest,
     onclick: () => {
       if (armed) {
+        if (performance.now() - armedAt < 400) return; // a double tap is not a yes
         clearTimeout(timer);
         action();
         return;
       }
       armed = true;
+      armedAt = performance.now();
       text.textContent = confirmLabel;
       btn.classList.add('armed');
       timer = setTimeout(() => {
@@ -97,8 +100,29 @@ export function confirmButton(label, confirmLabel, action, { variant = 'line', .
         btn.classList.remove('armed');
       }, 4000);
     },
-  }, text);
+  }, text, context && h('span', { class: 'sr-only' }, ` ${context}`));
   return btn;
+}
+
+/** An error shown under a field until it is edited. show() also moves focus there. */
+export function fieldError(field, id) {
+  const el = h('p', { class: 'error', id });
+  const clear = () => {
+    el.textContent = '';
+    field.removeAttribute('aria-invalid');
+    field.removeAttribute('aria-describedby');
+  };
+  field.addEventListener('input', clear);
+  return {
+    el,
+    clear,
+    show(message) {
+      el.textContent = message;
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', id);
+      field.focus();
+    },
+  };
 }
 
 /** Decorative instrument strings; call pluck() to make them ring. */

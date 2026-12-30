@@ -2,14 +2,26 @@
 import { createClock } from './clock.js';
 
 const PITCH = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-const QUALITIES = { '': [0, 4, 7], m: [0, 3, 7], 7: [0, 4, 7, 10], maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10] };
+// Semitones above the root. Past 12 means the note is heard above the octave (9, 11, 13).
+const QUALITIES = {
+  '': [0, 4, 7], m: [0, 3, 7], 5: [0, 7], sus2: [0, 2, 7], sus4: [0, 5, 7],
+  7: [0, 4, 7, 10], maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10], mMaj7: [0, 3, 7, 11], '7sus4': [0, 5, 7, 10], dim7: [0, 3, 6, 9],
+  m7b5: [0, 3, 6, 10], maj7sus2: [0, 2, 7, 11],
+  6: [0, 4, 7, 9], m6: [0, 3, 7, 9], '6/9': [0, 4, 7, 9, 14],
+  add9: [0, 4, 7, 14], madd9: [0, 3, 7, 14], add11: [0, 4, 7, 17], '7add11': [0, 4, 7, 10, 17],
+  9: [0, 4, 7, 10, 14], maj9: [0, 4, 7, 11, 14], m9: [0, 3, 7, 10, 14],
+  m11: [0, 3, 7, 10, 14, 17], 13: [0, 4, 7, 10, 14, 21], 'maj7#11': [0, 4, 7, 11, 18], '7b13': [0, 4, 7, 10, 20],
+};
 
+const pitch = (letter, accidental) => (PITCH[letter] + (accidental === '#' || accidental === '♯' ? 1 : accidental ? -1 : 0) + 12) % 12;
+
+/** { root, tones } as pitch classes, plus bass for a slash chord. */
 export function parseChord(name) {
-  const match = /^([A-G])([#♯b♭]?)(maj7|m7|m|7)?$/.exec(name);
-  if (!match) throw new Error(`Unknown chord: ${name}`);
-  const [, letter, accidental, quality = ''] = match;
-  const shift = accidental === '#' || accidental === '♯' ? 1 : accidental ? -1 : 0;
-  return { root: (PITCH[letter] + shift + 12) % 12, tones: QUALITIES[quality] };
+  const match = /^([A-G])([#♯b♭]?)(.*?)(?:\/([A-G])([#♯b♭]?))?$/.exec(name);
+  const quality = match?.[3].replaceAll('♯', '#').replaceAll('♭', 'b');
+  if (!match || !Object.hasOwn(QUALITIES, quality)) throw new Error(`Unknown chord: ${name}`);
+  const [, letter, accidental, , bassLetter, bassAccidental] = match;
+  return { root: pitch(letter, accidental), tones: QUALITIES[quality], ...(bassLetter && { bass: pitch(bassLetter, bassAccidental) }) };
 }
 
 /** MIDI notes of a chord, with its root in the octave that starts at `low`. */
@@ -31,8 +43,8 @@ export const STYLES = {
   reggae: { name: 'Reggae', perBeat: 2, kick: [4], snare: [4], hat: every(8), bass: [[0, 0], [3, 0], [5, 2]], chord: [1, 3, 5, 7] },
 };
 
-/** Everything the band plays in one bar. Your instrument is always the one left out. */
-export function barEvents(style, chord, instrument) {
+/** Everything the band plays in one bar. Your part is left out, unless a voicing is given to show how it sounds. */
+export function barEvents(style, chord, instrument, voicing) {
   const s = STYLES[style];
   const events = ['kick', 'snare', 'hat'].flatMap((voice) => s[voice].map((step) => ({ step, voice })));
   if (instrument === 'bass') {
@@ -40,9 +52,11 @@ export function barEvents(style, chord, instrument) {
     events.push(...s.chord.map((step) => ({ step, voice: 'chord', notes })));
   } else {
     const [root] = chordNotes(chord, 36);
-    const { tones } = parseChord(chord);
-    events.push(...s.bass.map(([step, tone]) => ({ step, voice: 'bass', notes: [root + (tones[tone] ?? 12)] })));
+    const { tones, bass } = parseChord(chord);
+    const low = bass === undefined ? root : 36 + bass;
+    events.push(...s.bass.map(([step, tone]) => ({ step, voice: 'bass', notes: [tone === 0 ? low : root + (tones[tone] ?? 12)] })));
   }
+  if (voicing) events.push(...s.chord.map((step) => ({ step, voice: 'strum', notes: voicing })));
   return events;
 }
 
@@ -107,6 +121,45 @@ function hiss(audio, time, { peak, length, from }) {
   source.stop(time + length + 0.02);
 }
 
+/**
+ * A plucked string (Karplus-Strong): a burst of noise fed back through a gentle filter.
+ * Whole-sample periods are slightly out of tune, so `rate` is the pitch the buffer really has.
+ */
+export function stringSamples(freq, sampleRate, seconds, random = Math.random) {
+  const period = Math.max(2, Math.round(sampleRate / freq - 0.5));
+  const samples = new Float32Array(Math.round(sampleRate * seconds));
+  for (let i = 0; i < samples.length; i += 1) {
+    samples[i] = i <= period ? random() * 2 - 1 : 0.498 * (samples[i - period] + samples[i - period - 1]);
+  }
+  return { samples, rate: sampleRate / (period + 0.5) };
+}
+
+const plucked = new WeakMap();
+
+function string(audio, time, midi, peak, length) {
+  let notes = plucked.get(audio);
+  if (!notes) plucked.set(audio, (notes = new Map()));
+  let note = notes.get(midi);
+  if (!note) {
+    const { samples, rate } = stringSamples(hz(midi), audio.sampleRate, 2);
+    const buffer = audio.createBuffer(1, samples.length, audio.sampleRate);
+    buffer.getChannelData(0).set(samples);
+    notes.set(midi, (note = { buffer, tune: hz(midi) / rate }));
+  }
+  const source = audio.createBufferSource();
+  source.buffer = note.buffer;
+  source.playbackRate.value = note.tune;
+  const filter = audio.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 3800;
+  source.connect(filter).connect(envelope(audio, time, peak, length));
+  source.start(time);
+  source.stop(time + length + 0.02);
+}
+
+/** Notes low to high, a few milliseconds apart, as a pick crosses the strings. */
+const strum = (audio, time, notes, peak, length) => notes.forEach((midi, i) => string(audio, time + i * 0.022, midi, peak, length));
+
 function kick(audio, time) {
   const osc = audio.createOscillator();
   osc.frequency.setValueAtTime(150, time);
@@ -120,15 +173,17 @@ function play(audio, time, event, beat) {
   if (event.voice === 'kick') kick(audio, time);
   else if (event.voice === 'snare') hiss(audio, time, { peak: 0.28, length: 0.14, from: 1400 });
   else if (event.voice === 'hat') hiss(audio, time, { peak: 0.08, length: 0.04, from: 7000 });
+  else if (event.voice === 'strum') strum(audio, time, event.notes, 0.2, beat * 1.8);
   else if (event.voice === 'bass') tone(audio, time, event.notes[0], { type: 'sawtooth', peak: 0.3, length: beat * 0.8, cutoff: 700 });
   else for (const note of event.notes) tone(audio, time, note, { type: 'triangle', peak: 0.13, length: beat * 0.7, cutoff: 2600 });
 }
 
 /**
  * Plays a chart through the four stages after a one-bar count-in.
+ * voicings, one per bar, are strummed during the first stage so you hear your part before playing it.
  * onBeat gets { stage, bar, beat, countIn } in time with the sound; onEnd fires after the last stage.
  */
-export function createBand({ bars, style, instrument, onBeat, onEnd }) {
+export function createBand({ bars, style, instrument, voicings, onBeat, onEnd }) {
   const s = STYLES[style];
   const steps = 4 * s.perBeat;
   let bpm = 90;
@@ -147,7 +202,10 @@ export function createBand({ bars, style, instrument, onBeat, onEnd }) {
         position = { stage: jumpTo, bar: 0 };
         jumpTo = null;
       }
-      if (step === 0 && !countIn) events = barEvents(style, bars[position.bar % bars.length], instrument);
+      if (step === 0 && !countIn) {
+        const at = position.bar % bars.length;
+        events = barEvents(style, bars[at], instrument, position.stage === 0 ? voicings?.[at] : undefined);
+      }
       const beat = step / s.perBeat;
       if (countIn) {
         if (Number.isInteger(beat)) tone(clock.audio, time, beat === 0 ? 91 : 84, { type: 'triangle', peak: 0.4, length: 0.08, cutoff: 8000 });
@@ -214,6 +272,17 @@ export async function playGroups(groups) {
   groups.forEach((notes, i) => {
     for (const note of notes) tone(ear, ear.currentTime + 0.05 + i * gap, note, { type: 'triangle', peak: 0.4 / notes.length, length: gap * 1.3, cutoff: 3000 });
   });
+  return true;
+}
+
+/** One strummed chord, or a single reference note. Returns false without Web Audio. */
+export async function playStrum(notes) {
+  const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
+  if (!Audio) return false;
+  ear?.close();
+  ear = new Audio();
+  await ear.resume();
+  strum(ear, ear.currentTime + 0.05, notes, notes.length > 1 ? 0.3 : 0.5, 2);
   return true;
 }
 

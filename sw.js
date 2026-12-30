@@ -1,5 +1,5 @@
 // Offline support: cache the whole app once, serve it from cache, swap caches when VERSION changes.
-const VERSION = 'slinkey-d9cfe2d5e7';
+const VERSION = 'slinkey-79bc435972';
 const ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,10 @@ const ASSETS = [
   './js/views/quiz.js',
   './js/views/jam.js',
   './js/course.js',
+  './js/chords.js',
+  './js/voicing.js',
+  './js/views/chord.js',
+  './js/views/sketch.js',
   './js/metronome.js',
   './js/schedule.js',
   './js/store.js',

@@ -143,3 +143,68 @@ test('data saved before quizzes existed gets empty ones', () => {
   assert.deepEqual(state.review, []);
   assert.equal(state.log[0].quiz, null);
 });
+
+test('wrap-up fields in an unfinished session survive, junk does not', () => {
+  const base = { instrument: 'guitar', session: 3, date: today, checks: {} };
+  const kept = st.sanitize({ v: 1, draft: { ...base, note: 'buzzing B string', tempo: '96', rating: 'hard', advance: false } }, today).draft;
+  assert.equal(kept.note, 'buzzing B string');
+  assert.equal(kept.tempo, '96');
+  assert.equal(kept.rating, 'hard');
+  assert.equal(kept.advance, false);
+
+  const junk = st.sanitize({ v: 1, draft: { ...base, note: 'x'.repeat(900), tempo: '9<b>', rating: 'great', advance: 'yes' } }, today).draft;
+  assert.equal(junk.note.length, 500);
+  assert.equal(junk.tempo, '');
+  assert.equal(junk.rating, null);
+  assert.equal(junk.advance, null);
+
+  const old = st.sanitize({ v: 1, draft: base }, today).draft;
+  assert.deepEqual([old.note, old.tempo, old.rating, old.advance], ['', '', null, null]);
+});
+
+test('data saved before songwriter mode loads with it switched off', () => {
+  const old = st.defaultState(today);
+  delete old.songwriter;
+  delete old.sketches;
+  delete old.sketch;
+  const state = st.sanitize(old, today);
+  assert.equal(state.songwriter, false);
+  assert.deepEqual(state.sketches, []);
+  assert.equal(state.sketch, null);
+});
+
+test('the chord course is saved like the other courses', () => {
+  const state = st.sanitize({
+    songwriter: true,
+    log: [{ date: today, instrument: 'chords', session: 3, minutes: 20 }],
+    review: [{ instrument: 'chords', session: 1, q: 0 }],
+    swaps: { 'chords:2': 'https://youtu.be/abcdefghijk' },
+    bpm: { chords: 88 },
+    draft: { instrument: 'chords', session: 4, date: today, checks: { warm: true } },
+  }, today);
+  assert.equal(state.songwriter, true);
+  assert.equal(state.log[0].instrument, 'chords');
+  assert.equal(state.review.length, 1);
+  assert.ok(state.swaps['chords:2']);
+  assert.equal(state.bpm.chords, 88);
+  assert.equal(state.draft.instrument, 'chords');
+  // 'chords' is a course, not something you can pick as your instrument or file a link under.
+  assert.equal(st.sanitize({ instrument: 'chords' }, today).instrument, 'guitar');
+});
+
+test('sketches survive a backup, and junk in them is dropped', () => {
+  const sketch = { id: 's1', name: 'Verse', note: 'slow', tuning: 'dadgad', style: 'ballad', bpm: 72, bars: [{ name: 'D', frets: '004200', capo: 2 }] };
+  const state = st.sanitize({
+    sketches: [sketch, { ...sketch, id: 's2', tuning: 'banjo' }, null, 'x',
+      { ...sketch, id: 's3', style: 'polka', bpm: 9000, name: 7, bars: [{ name: 'Hmm', frets: '004200' }, { name: 'D', frets: '1' }, { name: 'D', frets: '004200', capo: 40 }, ...Array(30).fill({ name: 'D', frets: '004200' })] }],
+    sketch: { ...sketch, dirty: true },
+  }, today);
+  assert.deepEqual(state.sketches.map((s) => s.id), ['s1', 's3']);
+  assert.deepEqual(state.sketches[0], sketch);
+  const [, odd] = state.sketches;
+  assert.deepEqual([odd.style, odd.bpm, odd.name], ['ballad', 80, '']);
+  assert.equal(odd.bars.length, 16);
+  assert.equal(odd.bars[0].capo, 0);
+  assert.equal(state.sketch.dirty, true);
+  assert.deepEqual(st.importJSON(st.exportJSON(state), today), state);
+});

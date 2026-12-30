@@ -108,6 +108,12 @@ export function bestBpm(log, instrument) {
   return values.length ? Math.max(...values) : null;
 }
 
+/** Which course is showing: songwriter mode swaps the guitar course for the chord course. */
+export const track = ({ instrument, songwriter }) => (instrument === 'guitar' && songwriter ? 'chords' : instrument);
+
+/** The instrument you hold for a course. */
+export const played = (course) => (course === 'chords' ? 'guitar' : course);
+
 export const PHASES = ['warm', 'learn', 'drill', 'play'];
 
 export const checkedMinutes = (checks, parts) => PHASES.reduce((sum, p) => sum + (checks[p] ? parts[p] : 0), 0);

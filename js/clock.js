@@ -41,7 +41,11 @@ export function createClock({ stepSeconds, onStep, makeAudio = defaultAudio }) {
       if (timer !== null) return true;
       audio ??= makeAudio();
       if (!audio) return false;
-      await audio.resume();
+      const waking = audio;
+      await waking.resume();
+      // While we waited, a second tap may have started it, or leaving the page closed it.
+      if (audio !== waking) return true;
+      if (timer !== null) return true;
       step = 0;
       nextTime = audio.currentTime + 0.05;
       timer = setInterval(schedule, 25);

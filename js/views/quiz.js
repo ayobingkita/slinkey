@@ -14,7 +14,7 @@ function fretMap(instrument, { string, fret }) {
     h('div', { class: 'fret-row' },
       h('span', { class: 'fret-name' }, name),
       frets.map((f) => h('span', { class: 'fret-cell' }, s === string && f === fret && h('b'))))).reverse();
-  return h('div', { class: 'fretmap', role: 'img', 'aria-label': `Fretboard with a dot on the ${SPOKEN[instrument][string]} string, fret ${fret}` },
+  return h('div', { class: 'fretmap', translate: 'no', role: 'img', 'aria-label': `Fretboard with a dot on the ${SPOKEN[instrument][string]} string, fret ${fret}` },
     rows,
     h('div', { class: 'fret-row fret-numbers' }, h('span', { class: 'fret-name' }), frets.map((f) => h('span', {}, String(f)))));
 }
@@ -59,7 +59,7 @@ export function questionCard(question, { instrument, chosen, onAnswer, quiet, la
       iconName: 'play',
       onclick: async () => {
         quiet?.();
-        if (!(await playGroups(soundGroups(question.sound)))) toast('This browser can’t play sounds.');
+        if (!(await playGroups(soundGroups(question.sound)))) toast('This browser can’t play sounds. Try another browser.');
       },
     }),
     h('div', { class: 'options', role: 'group', 'aria-label': 'Answers' }, buttons.map((b) => b.el)),

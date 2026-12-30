@@ -1,14 +1,34 @@
 import { h, icon, linkButton, segmented, strings, pluck, formatDate, capital } from '../ui.js';
-import { weekSummary, weekStart, streak, nextSession, completed, nextPlannedDay, TOTAL_SESSIONS } from '../schedule.js';
-import { getSession, BLOCKS } from '../course.js';
+import { weekSummary, weekStart, streak, nextSession, completed, nextPlannedDay, track, played, TOTAL_SESSIONS } from '../schedule.js';
+import { getSession, blocksFor } from '../course.js';
+
+/** Anything worth coming back to in an unfinished session. */
+const hasWork = (d) => Object.values(d.checks).some(Boolean) || Object.keys(d.answers).length > 0 ||
+  Boolean(d.note || d.tempo || d.rating) || typeof d.advance === 'boolean';
 
 export function instrumentSwitch(state, commit, render) {
-  return segmented('Instrument', [['guitar', 'Guitar'], ['bass', 'Bass']], state.instrument, (value) => {
+  const instruments = segmented('Instrument', [['guitar', 'Guitar'], ['bass', 'Bass']], state.instrument, (value) => {
     state.instrument = value;
     commit();
     render();
   }, 'instrument');
+  const songwriter = state.instrument === 'guitar' && h('button', {
+    type: 'button',
+    class: 'mode-toggle',
+    'aria-pressed': String(state.songwriter),
+    'data-key': 'songwriter',
+    onclick: () => {
+      state.songwriter = !state.songwriter;
+      commit();
+      render();
+    },
+  }, h('span', { class: 'mode-knob', 'aria-hidden': 'true' }), h('span', {}, 'Songwriter mode'));
+  return h('div', { class: 'switches' }, instruments, songwriter);
 }
+
+export const sketchLink = () => h('a', { class: 'course-link', href: '#sketch' },
+  h('h2', {}, 'Sketchpad'),
+  h('p', {}, 'Put chords in a row, hear them and save your ideas', icon('arrow')));
 
 export function weekStrip(week, since) {
   return h('ol', { class: 'week', 'aria-label': 'This week' }, week.days.map((d, i) => {
@@ -33,16 +53,18 @@ function goalSentence(week, state, today, doneToday) {
 }
 
 export function todayView({ state, today, commit, render }) {
-  const { instrument, log } = state;
+  const { log } = state;
+  const course = track(state);
+  const chords = course === 'chords';
   const week = weekSummary(state, weekStart(today), today);
   const doneToday = log.some((e) => e.date === today);
-  const playedThisToday = log.some((e) => e.date === today && e.instrument === instrument);
-  const n = nextSession(log, instrument);
-  const session = n && getSession(instrument, n);
-  const done = completed(log, instrument);
+  const playedThisToday = log.some((e) => e.date === today && e.instrument === course);
+  const n = nextSession(log, course);
+  const session = n && getSession(course, n);
+  const done = completed(log, course);
   const weeks = streak(log, state.goalHistory, today);
-  const art = strings(instrument);
-  const resuming = state.draft?.date === today && state.draft.instrument === instrument && state.draft.session === n && (Object.values(state.draft.checks).some(Boolean) || Object.keys(state.draft.answers).length > 0);
+  const art = strings(played(course));
+  const resuming = state.draft?.date === today && state.draft.instrument === course && state.draft.session === n && hasWork(state.draft);
 
   const hero = h('article', { class: 'band hero', onpointerdown: () => pluck(art) },
     art,
@@ -50,14 +72,14 @@ export function todayView({ state, today, commit, render }) {
       ? [
           h('p', { class: 'status' }, doneToday ? [icon('check'), ' Practised today. Keep going if you like.'] : `${formatDate(today, 'long')}, ${formatDate(today, 'date')}`),
           h('h2', {}, session.title),
-          h('p', { class: 'meta' }, `Session ${n} of ${TOTAL_SESSIONS} · ${BLOCKS[session.block].name} · ${state.minutes} min`),
+          h('p', { class: 'meta' }, `Session ${n} of ${TOTAL_SESSIONS} · ${blocksFor(course)[session.block].name} · ${state.minutes}\u00a0min`),
           h('p', { class: 'goal' }, session.goal),
           h('div', { class: 'actions' },
-            linkButton(resuming ? 'Resume session' : playedThisToday ? 'Play the next one' : 'Start session', `#session/${instrument}/${n}`, { variant: 'accent' })),
+            linkButton(resuming ? 'Resume session' : playedThisToday ? 'Play the next one' : 'Start session', `#session/${course}/${n}`, { variant: 'accent' })),
         ]
       : [
           h('h2', {}, 'Course complete'),
-          h('p', { class: 'goal' }, `All ${TOTAL_SESSIONS} ${instrument} sessions are done. Switch instrument, or revisit any session.`),
+          h('p', { class: 'goal' }, `All ${TOTAL_SESSIONS} ${chords ? 'chord' : course} sessions are done. Switch course, or revisit any session.`),
           h('div', { class: 'actions' }, linkButton('Revisit the course', '#course', { variant: 'accent' })),
         ]);
 
@@ -80,9 +102,10 @@ export function todayView({ state, today, commit, render }) {
           h('h2', {}, weeks ? `${weeks}-week streak` : 'No streak yet'),
           h('p', {}, weeks ? 'Reach this week’s goal to keep it going.' : 'Reach your weekly goal once to start one.'))),
       h('a', { class: 'course-link', href: '#course' },
-        h('h2', {}, `${capital(instrument)} course`),
+        h('h2', {}, chords ? 'Chord course' : `${capital(course)} course`),
         ticks,
-        h('p', {}, `${done.size} of ${TOTAL_SESSIONS} sessions done`, icon('arrow')))));
+        h('p', {}, `${done.size} of ${TOTAL_SESSIONS} sessions done`, icon('arrow'))),
+      chords && sketchLink()));
 
   requestAnimationFrame(() => pluck(art));
   return { el, title: 'Today' };

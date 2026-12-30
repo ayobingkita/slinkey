@@ -4,7 +4,7 @@ import { PRACTICE } from '../js/practice.js';
 
 const jobs = [
   ...Object.entries(COURSE).flatMap(([instrument, list]) => list.map((s) => ({ kind: 'video', label: `${instrument} ${s.n}`, id: s.video.id, channel: s.video.channel }))),
-  ...Object.entries(PRACTICE).flatMap(([instrument, list]) => list.map((p, i) => ({ kind: 'video', label: `${instrument} +${i + 1}`, id: p.track.id, channel: p.track.channel }))),
+  ...Object.entries(PRACTICE).flatMap(([instrument, list]) => list.flatMap((p, i) => (p.track ? [{ kind: 'video', label: `${instrument} +${i + 1}`, id: p.track.id, channel: p.track.channel }] : []))),
   ...SITES.map((s) => ({ kind: 'site', label: s.title, url: s.url })),
 ];
 

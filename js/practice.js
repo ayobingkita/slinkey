@@ -2,6 +2,8 @@
 // a play-along video (belongs to its creator) and three quick-check questions.
 // In every question the first option is the right one; the app shuffles them.
 
+import { CHORD_PRACTICE } from './chords.js';
+
 const ask = (q, options, why) => ({ type: 'text', q, options, why });
 const dot = (string, fret, options, why) => ({ type: 'fret', q: 'What note is the dot on?', fret: { string, fret }, options, why });
 const ear = (sound, q, options, why) => ({ type: 'ear', q, sound, options, why });
@@ -405,6 +407,6 @@ const build = (rows) =>
     quiz,
   }));
 
-export const PRACTICE = { guitar: build(guitar), bass: build(bass) };
+export const PRACTICE = { guitar: build(guitar), bass: build(bass), chords: CHORD_PRACTICE };
 
 export const getPractice = (instrument, n) => PRACTICE[instrument]?.[n - 1] ?? null;

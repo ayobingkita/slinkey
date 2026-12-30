@@ -1,5 +1,7 @@
 // Versioned localStorage with strict sanitising: whatever comes back out is safe to render.
 import { dateKey, weekStart, TOTAL_SESSIONS } from './schedule.js';
+import { parseChord, STYLES } from './jam.js';
+import { TUNINGS, parseFrets } from './voicing.js';
 
 export const VERSION = 1;
 export const KEY = 'slinkey:v1';
@@ -8,6 +10,9 @@ export const BACKUP_KEY = 'slinkey:corrupt';
 const OLD_KEY = 'woodshed:v1';
 const BACKUP_NAMES = ['slinkey', 'woodshed'];
 export const INSTRUMENTS = ['guitar', 'bass'];
+// Courses: one per instrument, plus the songwriter chord course played on guitar.
+export const TRACKS = [...INSTRUMENTS, 'chords'];
+export const MAX_BARS = 16;
 export const MINUTES = [20, 30, 45, 60];
 const RATINGS = ['easy', 'right', 'hard'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -18,6 +23,7 @@ export function defaultState(today = dateKey()) {
     setup: false,
     since: today,
     instrument: 'guitar',
+    songwriter: false,
     weekdays: [0, 2, 4],
     minutes: 30,
     goalHistory: [{ from: weekStart(today), goal: 3 }],
@@ -27,6 +33,8 @@ export function defaultState(today = dateKey()) {
     bpm: {},
     review: [],
     draft: null,
+    sketches: [],
+    sketch: null,
   };
 }
 
@@ -68,7 +76,7 @@ const validQuestion = (q) => Number.isInteger(q) && q >= 0 && q <= 2;
 function reviewList(raw) {
   const seen = new Set();
   return (Array.isArray(raw) ? raw : [])
-    .filter((r) => isObj(r) && INSTRUMENTS.includes(r.instrument) && validSession(r.session) && validQuestion(r.q))
+    .filter((r) => isObj(r) && TRACKS.includes(r.instrument) && validSession(r.session) && validQuestion(r.q))
     .map(({ instrument, session, q }) => ({ instrument, session, q }))
     .filter((r) => {
       const key = `${r.instrument}:${r.session}:${r.q}`;
@@ -81,7 +89,7 @@ const answerMap = (raw) => Object.fromEntries(
   Object.entries(isObj(raw) ? raw : {}).filter(([q, a]) => validQuestion(Number(q)) && Number.isInteger(a) && a >= 0 && a <= 3));
 
 function logRow(r) {
-  if (!isObj(r) || !DATE.test(r.date) || !INSTRUMENTS.includes(r.instrument) || !validSession(r.session)) return null;
+  if (!isObj(r) || !DATE.test(r.date) || !TRACKS.includes(r.instrument) || !validSession(r.session)) return null;
   return {
     id: text(r.id, 40) || `${r.date}-${r.instrument}-${r.session}`,
     date: r.date,
@@ -108,6 +116,31 @@ function linkRow(r) {
   };
 }
 
+const isChord = (name) => {
+  try {
+    return Boolean(parseChord(name));
+  } catch {
+    return false;
+  }
+};
+
+const barRow = (b) => (isObj(b) && typeof b.name === 'string' && b.name.length <= 20 && isChord(b.name) && typeof b.frets === 'string' && parseFrets(b.frets)
+  ? { name: b.name, frets: b.frets, capo: Number.isInteger(b.capo) && b.capo >= 0 && b.capo <= 9 ? b.capo : 0 }
+  : null);
+
+function sketchRow(r) {
+  if (!isObj(r) || !Object.hasOwn(TUNINGS, r.tuning)) return null;
+  return {
+    id: text(r.id, 40),
+    name: text(r.name, 60),
+    note: text(r.note, 500),
+    tuning: r.tuning,
+    style: Object.hasOwn(STYLES, r.style) ? r.style : 'ballad',
+    bpm: validBpm(r.bpm) ?? 80,
+    bars: (Array.isArray(r.bars) ? r.bars : []).map(barRow).filter(Boolean).slice(0, MAX_BARS),
+  };
+}
+
 export function sanitize(raw, today = dateKey()) {
   const base = defaultState(today);
   if (!isObj(raw)) return base;
@@ -123,31 +156,38 @@ export function sanitize(raw, today = dateKey()) {
 
   const swaps = {};
   for (const [key, url] of Object.entries(isObj(raw.swaps) ? raw.swaps : {})) {
-    if (/^(guitar|bass):\d{1,2}$/.test(key) && safeUrl(url)) swaps[key] = safeUrl(url);
+    if (/^(guitar|bass|chords):\d{1,2}$/.test(key) && safeUrl(url)) swaps[key] = safeUrl(url);
   }
   const bpm = {};
-  for (const i of INSTRUMENTS) if (validBpm(raw.bpm?.[i])) bpm[i] = validBpm(raw.bpm[i]);
+  for (const i of TRACKS) if (validBpm(raw.bpm?.[i])) bpm[i] = validBpm(raw.bpm[i]);
 
   const d = raw.draft;
   const draft =
-    isObj(d) && INSTRUMENTS.includes(d.instrument) && validSession(d.session) && DATE.test(d.date)
+    isObj(d) && TRACKS.includes(d.instrument) && validSession(d.session) && DATE.test(d.date)
       ? {
           instrument: d.instrument,
           session: d.session,
           date: d.date,
           checks: Object.fromEntries(['warm', 'learn', 'drill', 'play'].map((k) => [k, d.checks?.[k] === true])),
           answers: answerMap(d.answers),
+          note: text(d.note, 500),
+          tempo: /^\d{1,3}$/.test(d.tempo) ? d.tempo : '',
+          rating: RATINGS.includes(d.rating) ? d.rating : null,
+          advance: typeof d.advance === 'boolean' ? d.advance : null,
         }
       : null;
 
   const log = (Array.isArray(raw.log) ? raw.log : []).map(logRow).filter(Boolean);
   const since = DATE.test(raw.since) ? raw.since : log.map((e) => e.date).sort()[0] ?? today;
 
+  const working = sketchRow(raw.sketch);
+
   return {
     v: VERSION,
     setup: raw.setup === true,
     since,
     instrument: INSTRUMENTS.includes(raw.instrument) ? raw.instrument : base.instrument,
+    songwriter: raw.songwriter === true,
     weekdays: weekdays.length ? weekdays : base.weekdays,
     minutes: MINUTES.includes(raw.minutes) ? raw.minutes : base.minutes,
     goalHistory: goalHistory.length ? goalHistory : base.goalHistory,
@@ -157,6 +197,8 @@ export function sanitize(raw, today = dateKey()) {
     bpm,
     review: reviewList(raw.review),
     draft,
+    sketches: (Array.isArray(raw.sketches) ? raw.sketches : []).map(sketchRow).filter((s) => s?.id),
+    sketch: working && { ...working, dirty: raw.sketch.dirty === true },
   };
 }
 
@@ -196,9 +238,9 @@ export function importJSON(json, today = dateKey()) {
   try {
     file = JSON.parse(json);
   } catch {
-    throw new Error('That file isn’t a SLINKEY backup.');
+    throw new Error('That file isn’t a SLINKEY backup. Pick the .json file you exported.');
   }
-  if (!BACKUP_NAMES.includes(file?.app) || !isObj(file.data)) throw new Error('That file isn’t a SLINKEY backup.');
+  if (!BACKUP_NAMES.includes(file?.app) || !isObj(file.data)) throw new Error('That file isn’t a SLINKEY backup. Pick the .json file you exported.');
   if (file.data.v > VERSION) throw new Error('That backup was made by a newer version of SLINKEY. Reload the app, then import again.');
   return sanitize(file.data, today);
 }

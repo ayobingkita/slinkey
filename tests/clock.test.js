@@ -28,3 +28,36 @@ test('without Web Audio it reports failure', async () => {
   const clock = createClock({ stepSeconds: () => 1, onStep() {}, makeAudio: () => null });
   assert.equal(await clock.start(), false);
 });
+
+const slowAudio = () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  return { audio: { currentTime: 0, resume: () => gate, close() {} }, release: () => release() };
+};
+
+test('starting twice before audio wakes up runs one timer', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const { audio, release } = slowAudio();
+  const times = [];
+  const clock = createClock({ stepSeconds: () => 0.5, onStep: (time) => times.push(time), makeAudio: () => audio });
+  const both = Promise.all([clock.start(), clock.start()]);
+  release();
+  assert.deepEqual(await both, [true, true]);
+  assert.equal(times.length, 1);
+  clock.stop();
+  audio.currentTime = 10;
+  t.mock.timers.tick(1000);
+  assert.equal(times.length, 1);
+});
+
+test('closing while audio is still waking up starts nothing', async () => {
+  const { audio, release } = slowAudio();
+  const times = [];
+  const clock = createClock({ stepSeconds: () => 0.5, onStep: (time) => times.push(time), makeAudio: () => audio });
+  const started = clock.start();
+  clock.close();
+  release();
+  await started;
+  assert.equal(clock.running, false);
+  assert.equal(times.length, 0);
+});

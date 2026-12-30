@@ -12,7 +12,7 @@ export function jamPanel(instrument, jam, { quiet }) {
   let repeat = false;
   let bpm = jam.bpm;
 
-  const cells = jam.bars.map((chord, i) => h('li', { class: jam.mark.includes(i) ? 'marked' : '' }, h('span', { class: 'chord' }, chord), jam.mark.includes(i) && h('span', { class: 'sr-only' }, ' (use the new skill here)')));
+  const cells = jam.bars.map((chord, i) => h('li', { class: jam.mark.includes(i) ? 'marked' : '' }, h('span', { class: 'chord', translate: 'no' }, chord), jam.mark.includes(i) && h('span', { class: 'sr-only' }, ' (use the new skill here)')));
   const chart = h('ol', { class: 'chart-bars', 'aria-label': 'Chord chart, four beats to a bar' }, cells);
   const dots = h('div', { class: 'beats', 'aria-hidden': 'true' }, [0, 1, 2, 3].map(() => h('i')));
   const cue = h('p', { class: 'cue', 'aria-live': 'polite' });
@@ -23,6 +23,7 @@ export function jamPanel(instrument, jam, { quiet }) {
     bars: jam.bars,
     style: jam.style,
     instrument,
+    voicings: jam.voicings,
     onBeat: ({ stage: at, bar, beat, countIn }) => {
       [...dots.children].forEach((dot, i) => dot.classList.toggle('on', i === beat));
       if (countIn) {
@@ -61,7 +62,7 @@ export function jamPanel(instrument, jam, { quiet }) {
   const setBpm = (value) => {
     bpm = clampBpm(value);
     band.setBpm(bpm);
-    tempo.textContent = `${bpm} BPM`;
+    tempo.textContent = `${bpm}\u00a0BPM`;
   };
 
   const toggle = h('button', { type: 'button', class: 'btn btn-accent' });
@@ -80,7 +81,7 @@ export function jamPanel(instrument, jam, { quiet }) {
   toggle.addEventListener('click', async () => {
     if (band.running) return stop();
     quiet?.();
-    if (!(await band.start(stage))) toast('This browser can’t play the band.');
+    if (!(await band.start(stage))) toast('This browser can’t play the band. Try another browser.');
     sync();
   });
 
@@ -109,7 +110,7 @@ export function jamPanel(instrument, jam, { quiet }) {
   sync();
 
   const el = h('div', { class: 'jam' },
-    h('p', { class: 'meta' }, `${STYLES[jam.style].name} · the band leaves your part out`),
+    h('p', { class: 'meta' }, `${STYLES[jam.style].name} · ${jam.voicings ? 'Listen plays your shapes, then the band leaves your part out' : 'the band leaves your part out'}`),
     h('div', { class: 'stages', role: 'group', 'aria-label': 'Stage' }, tabs),
     cue,
     chart,
