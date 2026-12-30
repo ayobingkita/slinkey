@@ -196,9 +196,9 @@ export function importJSON(json, today = dateKey()) {
   try {
     file = JSON.parse(json);
   } catch {
-    throw new Error('That file is not a SLINKEY backup.');
+    throw new Error('That file isn’t a SLINKEY backup.');
   }
-  if (!BACKUP_NAMES.includes(file?.app) || !isObj(file.data)) throw new Error('That file is not a SLINKEY backup.');
+  if (!BACKUP_NAMES.includes(file?.app) || !isObj(file.data)) throw new Error('That file isn’t a SLINKEY backup.');
   if (file.data.v > VERSION) throw new Error('That backup was made by a newer version of SLINKEY. Reload the app, then import again.');
   return sanitize(file.data, today);
 }

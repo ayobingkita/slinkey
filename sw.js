@@ -1,5 +1,5 @@
 // Offline support: cache the whole app once, serve it from cache, swap caches when VERSION changes.
-const VERSION = 'slinkey-9085243d44';
+const VERSION = 'slinkey-d9cfe2d5e7';
 const ASSETS = [
   './',
   './index.html',

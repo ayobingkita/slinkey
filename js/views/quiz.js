@@ -59,7 +59,7 @@ export function questionCard(question, { instrument, chosen, onAnswer, quiet, la
       iconName: 'play',
       onclick: async () => {
         quiet?.();
-        if (!(await playGroups(soundGroups(question.sound)))) toast('This browser cannot play sounds.');
+        if (!(await playGroups(soundGroups(question.sound)))) toast('This browser can’t play sounds.');
       },
     }),
     h('div', { class: 'options', role: 'group', 'aria-label': 'Answers' }, buttons.map((b) => b.el)),

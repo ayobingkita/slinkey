@@ -1,8 +1,8 @@
 # SLINKEY
 
-A practice tracker for guitar and bass. Pick how many days a week you practise, follow a 24-session intermediate course per instrument, and keep your weekly streak.
+SLINKEY helps you practise guitar and bass. You choose your days, work through 24 intermediate sessions for each instrument, and try to meet your goal every week.
 
-Plain HTML, CSS and JavaScript. No framework, no build step, no accounts, no tracking. About 128 KB on first load, and it works offline once installed.
+It’s written in plain HTML, CSS and JavaScript with no build step. There are no accounts or tracking, the first load is about 128 KB, and it works offline once installed.
 
 ## Use it on your phone
 
@@ -19,9 +19,9 @@ Warm up, learn, drill, use it. Learn ends with a three-question quick check; a m
 
 ## How it counts
 
-- The next session is always the next unfinished one. A missed day never skips content.
-- The weekly goal counts different days practised, Monday to Sunday, so any day can make up another.
-- The streak counts weeks that met the goal. The current week cannot break it until it ends.
+- You always get the next unfinished session, so missing a day skips nothing.
+- The weekly goal counts the days you practise from Monday to Sunday, so you can make up a missed day later that week.
+- Your streak is the number of weeks in a row you met the goal. The current week can’t break it until it ends.
 - Changing your practice days applies from this week; earlier weeks keep their old goal.
 
 ## Work on it

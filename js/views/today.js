@@ -26,7 +26,7 @@ function goalSentence(week, state, today, doneToday) {
   if (week.met) return 'Weekly goal met. Anything more is a bonus.';
   const need = week.goal - week.practiced;
   const open = week.days.filter((d) => d.key >= today && !d.done).length;
-  if (need > open) return 'This week’s goal is out of reach now. Practising still moves your course forward.';
+  if (need > open) return 'You can’t reach this week’s goal now, but practising still moves you through the course.';
   const next = nextPlannedDay(state.weekdays, today, doneToday);
   const when = next === today ? 'today' : next ? formatDate(next, 'long') : '';
   return `${need} more ${need === 1 ? 'day' : 'days'} to hit your goal.${when ? ` Next planned: ${when}.` : ''}`;
@@ -78,7 +78,7 @@ export function todayView({ state, today, commit, render }) {
         icon('flame'),
         h('div', {},
           h('h2', {}, weeks ? `${weeks}-week streak` : 'No streak yet'),
-          h('p', {}, weeks ? 'Hit this week’s goal to keep it going.' : 'Hit your weekly goal once to start one.'))),
+          h('p', {}, weeks ? 'Reach this week’s goal to keep it going.' : 'Reach your weekly goal once to start one.'))),
       h('a', { class: 'course-link', href: '#course' },
         h('h2', {}, `${capital(instrument)} course`),
         ticks,

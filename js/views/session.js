@@ -33,7 +33,7 @@ function phaseTimer(minutes, timers) {
       if (!left) {
         reset();
         navigator.vibrate?.([120, 80, 120]);
-        toast('Time. Tick it off and move on.');
+        toast('Time’s up. Tick it off and move on.');
       }
     };
     btn.classList.add('running');
@@ -87,7 +87,7 @@ function videoPanel(ctx, instrument, session, quiet) {
       onsubmit: (event) => {
         event.preventDefault();
         const next = safeUrl(input.value);
-        if (!next) return toast('That is not a web link. Paste one starting with https://');
+        if (!next) return toast('That doesn’t look like a web link. Paste one that starts with https://');
         ctx.state.swaps[key] = next;
         ctx.commit();
         draw();
@@ -153,7 +153,7 @@ function metronomePanel(ctx, instrument, drill, quiet) {
     } else {
       quiet(stop);
       touched = true;
-      if (!(await metro.start())) toast('This browser cannot play the metronome.');
+      if (!(await metro.start())) toast('This browser can’t play the metronome.');
     }
     sync();
   });
@@ -241,7 +241,7 @@ export function sessionView(ctx, instrument, n) {
     bar.setAttribute('aria-valuenow', String(count));
     bar.setAttribute('aria-valuetext', `${count} of 4 parts done`);
     finishBtn.disabled = count === 0;
-    finishHint.textContent = count === 0 ? 'Tick at least one part to log this session.' : `${checkedMinutes(checks, parts)} minutes will be logged.`;
+    finishHint.textContent = count === 0 ? 'Tick at least one part to save this session.' : `${checkedMinutes(checks, parts)} minutes will be saved.`;
     const value = advance ?? suggestAdvance(checks, rating);
     advanceHost.replaceChildren(segmented('Next time', [['yes', n < TOTAL_SESSIONS ? 'Move on' : 'Mark done'], ['no', 'Repeat this one']], value ? 'yes' : 'no', (v) => {
       advance = v === 'yes';
@@ -283,7 +283,7 @@ export function sessionView(ctx, instrument, n) {
       if (bpm) state.bpm[instrument] = bpm;
       commit();
       celebrate();
-      toast(counted ? `Session ${n} done. Nice work.` : `Practice logged. Session ${n} stays next.`);
+      toast(counted ? `Session ${n} done. Nice work.` : `Practice saved. Session ${n} is still next.`);
       go('#today');
     },
   },

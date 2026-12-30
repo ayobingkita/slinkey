@@ -32,7 +32,7 @@ export const app = {
 function commit() {
   if (!save(storage, app.state) && !warnedAboutStorage) {
     warnedAboutStorage = true;
-    toast('This browser is blocking storage, so progress will be lost when you close it.');
+    toast('This browser is blocking storage, so your progress will be lost when you close it.');
   }
 }
 
@@ -138,7 +138,7 @@ async function removeOldApp() {
 // Browsers without View Transitions fade new pages in with CSS instead.
 document.documentElement.classList.toggle('no-vt', !document.startViewTransition);
 draw(false);
-if (boot.recovered) toast('Saved data could not be read, so SLINKEY started fresh. A copy was kept on this device.');
+if (boot.recovered) toast('SLINKEY couldn’t read your saved data, so it started fresh. It kept a copy on this device.');
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});

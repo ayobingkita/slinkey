@@ -113,7 +113,7 @@ export function progressView({ state, today, commit, render, go }) {
         commit();
       }, 'minutes'),
       h('h3', {}, 'Your data'),
-      h('p', { class: 'muted' }, 'Saved only on this device. Export a backup now and then, or to move to another phone.'),
+      h('p', { class: 'muted' }, 'Your progress is saved only on this device. Export a backup now and then, and before you switch phones.'),
       h('div', { class: 'actions' },
         button('Export backup', { variant: 'ink', onclick: () => download(state, today) }),
         importBackup(() => {
@@ -125,7 +125,7 @@ export function progressView({ state, today, commit, render, go }) {
           go('#setup');
         }, { variant: 'line danger' })),
       h('h3', {}, 'Put it on your home screen'),
-      h('p', { class: 'muted' }, 'iPhone: open in Safari, tap Share, then Add to Home Screen. Android: open in Chrome, tap the menu, then Install app or Add to Home screen. It then works offline.')));
+      h('p', { class: 'muted' }, 'iPhone: open in Safari, tap Share, then Add to Home Screen. Android: open in Chrome, tap the menu, then Install app or Add to Home screen. After that it works offline.')));
 
   return { el, title: 'Progress' };
 }

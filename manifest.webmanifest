@@ -1,7 +1,7 @@
 {
   "name": "SLINKEY: guitar and bass practice",
   "short_name": "SLINKEY",
-  "description": "Pick your practice days, follow the course, keep your streak.",
+  "description": "Practise guitar and bass on the days you choose.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

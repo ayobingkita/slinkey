@@ -3,8 +3,8 @@ import { h, icon, button, toast } from '../ui.js';
 import { createBand, barsPerStage, STAGES, STYLES } from '../jam.js';
 import { clampBpm } from '../metronome.js';
 
-const LISTEN = 'Do not play yet. Hear the loop and count the bars.';
-const OWN = 'The chords are hidden. Keep the form going and use what you just practised.';
+const LISTEN = 'Don’t play yet. Listen to the loop and count the bars.';
+const OWN = 'The chords are hidden now. Keep your place and use what you just practised.';
 
 export function jamPanel(instrument, jam, { quiet }) {
   const cues = { listen: LISTEN, simple: jam.simple, skill: jam.skill, own: OWN };
@@ -35,7 +35,7 @@ export function jamPanel(instrument, jam, { quiet }) {
     },
     onEnd: () => {
       sync();
-      where.textContent = 'That is the whole sequence. Run it again, or tick Done.';
+      where.textContent = 'That’s all four stages. Run it again, or tick Done.';
     },
   });
   band.setBpm(bpm);
@@ -80,7 +80,7 @@ export function jamPanel(instrument, jam, { quiet }) {
   toggle.addEventListener('click', async () => {
     if (band.running) return stop();
     quiet?.();
-    if (!(await band.start(stage))) toast('This browser cannot play the band.');
+    if (!(await band.start(stage))) toast('This browser can’t play the band.');
     sync();
   });
 
@@ -109,7 +109,7 @@ export function jamPanel(instrument, jam, { quiet }) {
   sync();
 
   const el = h('div', { class: 'jam' },
-    h('p', { class: 'meta' }, `${STYLES[jam.style].name} · your part is the one you do not hear`),
+    h('p', { class: 'meta' }, `${STYLES[jam.style].name} · the band leaves your part out`),
     h('div', { class: 'stages', role: 'group', 'aria-label': 'Stage' }, tabs),
     cue,
     chart,

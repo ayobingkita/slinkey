@@ -39,7 +39,7 @@ export function libraryView({ state, commit }) {
     onsubmit: (event) => {
       event.preventDefault();
       const safe = safeUrl(url.value);
-      if (!safe) return toast('That is not a web link. Paste one starting with https://');
+      if (!safe) return toast('That doesn’t look like a web link. Paste one that starts with https://');
       const entry = { id: editing ?? newId(), title: title.value.trim() || new URL(safe).hostname.replace('www.', ''), url: safe, instrument: forSelect.value };
       const at = state.customLinks.findIndex((l) => l.id === entry.id);
       if (at >= 0) state.customLinks[at] = entry;

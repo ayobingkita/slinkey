@@ -50,7 +50,7 @@ export function setupView({ state, today, commit, go }) {
     h('header', { class: 'band' },
       art,
       h('h1', {}, 'Set your week'),
-      h('p', {}, 'Pick what you are playing and which days. You can change all of it later.')),
+      h('p', {}, 'Pick your instrument and your practice days. You can change them later.')),
     h('section', {},
       h('h2', {}, 'Instrument'),
       segmented('Instrument', [['guitar', 'Guitar'], ['bass', 'Bass']], state.instrument, (value) => {

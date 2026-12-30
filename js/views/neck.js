@@ -26,7 +26,7 @@ export function neckView({ state, commit, render }) {
 
   const el = h('div', { class: 'page neck-page' },
     h('header', { class: 'page-head' }, h('h1', {}, 'Your course'), instrumentSwitch(state, commit, render)),
-    h('p', { class: 'lede' }, `${done.size} of ${TOTAL_SESSIONS} frets played. Go in order, or open any session.`),
+    h('p', { class: 'lede' }, `${done.size} of ${TOTAL_SESSIONS} sessions done. Go in order, or jump to any one.`),
     h('div', { class: 'blocks' }, BLOCKS.map((block, b) =>
       h('section', { class: 'block' },
         h('h2', {}, block.name),

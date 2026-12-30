@@ -65,8 +65,8 @@ test('export then import gives the same data', () => {
 });
 
 test('import rejects files that are not SLINKEY backups', () => {
-  assert.throws(() => st.importJSON('hello', today), /not a SLINKEY backup/);
-  assert.throws(() => st.importJSON('{"a":1}', today), /not a SLINKEY backup/);
+  assert.throws(() => st.importJSON('hello', today), /isn’t a SLINKEY backup/);
+  assert.throws(() => st.importJSON('{"a":1}', today), /isn’t a SLINKEY backup/);
   assert.throws(() => st.importJSON(JSON.stringify({ app: 'slinkey', data: { v: 99 } }), today), /newer version/);
 });
 
