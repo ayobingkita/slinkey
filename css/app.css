@@ -475,3 +475,18 @@ select:disabled { opacity: 0.5; }
 .page > .course-link { margin-top: -8px; }
 .open-host { display: inline-flex; }
 @media (hover: hover) { .chord-card:hover { background: var(--surface); } .mode-toggle:hover .mode-knob { border-color: var(--fg); } }
+
+/* Groove mode */
+.tab-player, .tab-bars { display: grid; gap: 10px; min-width: 0; }
+.tab-bar { display: grid; grid-template-columns: 16px repeat(var(--steps), minmax(0, 1fr)); grid-template-rows: repeat(4, 30px) 20px; column-gap: 1px; align-items: center; font-variant-numeric: tabular-nums; }
+.tab-string { font-size: 0.75rem; font-weight: 650; }
+.tab-line { height: 1px; background: var(--line-strong); }
+.tab-note { z-index: 1; justify-self: stretch; display: flex; align-items: center; height: 24px; padding-left: 1px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 28%, var(--surface)); font-size: 0.8125rem; font-weight: 700; line-height: 1; white-space: nowrap; }
+.tab-note sup { font-size: 0.625rem; font-weight: 600; }
+.tab-note.dead { background: transparent; border: 1px dashed var(--line-strong); }
+.tab-note.now { background: var(--accent); color: var(--ink); }
+.tab-count { justify-self: stretch; text-align: center; font-size: 0.625rem; opacity: 0.6; }
+.tab-count.beat { opacity: 1; font-weight: 700; }
+.tab-count.now { opacity: 1; background: var(--fg); color: var(--accent); border-radius: 4px; }
+.source-note { border-left: 3px solid var(--accent); padding-left: 10px; }
+.daily { display: grid; gap: 4px; margin-top: 12px; }

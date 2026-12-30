@@ -1,5 +1,6 @@
 // The app's own backing band: chord names, what each player hits in a bar, and the four practice stages.
 import { createClock } from './clock.js';
+import { beatStarts } from './groove.js';
 
 const PITCH = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 // Semitones above the root. Past 12 means the note is heard above the octave (9, 11, 13).
@@ -43,10 +44,29 @@ export const STYLES = {
   reggae: { name: 'Reggae', perBeat: 2, kick: [4], snare: [4], hat: every(8), bass: [[0, 0], [3, 0], [5, 2]], chord: [1, 3, 5, 7] },
 };
 
-/** Everything the band plays in one bar. Your part is left out, unless a voicing is given to show how it sounds. */
+const DRUMS = ['kick', 'snare', 'hat', 'low', 'high', 'shaker', 'bell'];
+const stepList = (text) => (text ? String(text).split(' ').map(Number) : []);
+
+/** A groove's own meter and drum parts, written as step numbers, turned into a band style. */
+export function grooveStyle({ steps, perBeat, groups, drums, comp }) {
+  return {
+    own: true,
+    perBeat,
+    steps,
+    groups,
+    bass: [],
+    chord: stepList(comp),
+    ...Object.fromEntries(DRUMS.map((voice) => [voice, stepList(drums[voice])])),
+  };
+}
+
+/**
+ * Everything the band plays in one bar. Your part is left out, unless a voicing is given to show how it sounds:
+ * strummed chords for the named styles, or the bass line itself for a groove.
+ */
 export function barEvents(style, chord, instrument, voicing) {
-  const s = STYLES[style];
-  const events = ['kick', 'snare', 'hat'].flatMap((voice) => s[voice].map((step) => ({ step, voice })));
+  const s = typeof style === 'string' ? STYLES[style] : style;
+  const events = DRUMS.flatMap((voice) => (s[voice] ?? []).map((step) => ({ step, voice })));
   if (instrument === 'bass') {
     const notes = chordNotes(chord, 52);
     events.push(...s.chord.map((step) => ({ step, voice: 'chord', notes })));
@@ -56,7 +76,8 @@ export function barEvents(style, chord, instrument, voicing) {
     const low = bass === undefined ? root : 36 + bass;
     events.push(...s.bass.map(([step, tone]) => ({ step, voice: 'bass', notes: [tone === 0 ? low : root + (tones[tone] ?? 12)] })));
   }
-  if (voicing) events.push(...s.chord.map((step) => ({ step, voice: 'strum', notes: voicing })));
+  if (voicing && s.own) events.push(...voicing.map((n) => ({ step: n.step, voice: n.midi === null ? 'dead' : 'pluck', notes: [n.midi], len: n.len, accent: n.accent })));
+  else if (voicing) events.push(...s.chord.map((step) => ({ step, voice: 'strum', notes: voicing })));
   return events;
 }
 
@@ -136,7 +157,7 @@ export function stringSamples(freq, sampleRate, seconds, random = Math.random) {
 
 const plucked = new WeakMap();
 
-function string(audio, time, midi, peak, length) {
+function string(audio, time, midi, peak, length, cutoff = 3800) {
   let notes = plucked.get(audio);
   if (!notes) plucked.set(audio, (notes = new Map()));
   let note = notes.get(midi);
@@ -151,7 +172,7 @@ function string(audio, time, midi, peak, length) {
   source.playbackRate.value = note.tune;
   const filter = audio.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.frequency.value = 3800;
+  filter.frequency.value = cutoff;
   source.connect(filter).connect(envelope(audio, time, peak, length));
   source.start(time);
   source.stop(time + length + 0.02);
@@ -169,8 +190,19 @@ function kick(audio, time) {
   osc.stop(time + 0.2);
 }
 
-function play(audio, time, event, beat) {
-  if (event.voice === 'kick') kick(audio, time);
+// Hand drums, shaker and bell for the groove course.
+const PERCUSSION = {
+  low: (audio, time) => tone(audio, time, 40, { type: 'sine', peak: 0.55, length: 0.22, cutoff: 600 }),
+  high: (audio, time) => hiss(audio, time, { peak: 0.22, length: 0.07, from: 2600 }),
+  shaker: (audio, time) => hiss(audio, time, { peak: 0.06, length: 0.06, from: 5200 }),
+  bell: (audio, time) => [79, 86].forEach((midi) => tone(audio, time, midi, { type: 'square', peak: 0.05, length: 0.12, cutoff: 5000 })),
+};
+
+function play(audio, time, event, beat, step) {
+  if (PERCUSSION[event.voice]) PERCUSSION[event.voice](audio, time);
+  else if (event.voice === 'pluck') string(audio, time, event.notes[0], event.accent ? 0.75 : 0.55, Math.max(0.08, step * event.len * 0.95), 1500);
+  else if (event.voice === 'dead') hiss(audio, time, { peak: 0.18, length: 0.035, from: 900 });
+  else if (event.voice === 'kick') kick(audio, time);
   else if (event.voice === 'snare') hiss(audio, time, { peak: 0.28, length: 0.14, from: 1400 });
   else if (event.voice === 'hat') hiss(audio, time, { peak: 0.08, length: 0.04, from: 7000 });
   else if (event.voice === 'strum') strum(audio, time, event.notes, 0.2, beat * 1.8);
@@ -183,9 +215,10 @@ function play(audio, time, event, beat) {
  * voicings, one per bar, are strummed during the first stage so you hear your part before playing it.
  * onBeat gets { stage, bar, beat, countIn } in time with the sound; onEnd fires after the last stage.
  */
-export function createBand({ bars, style, instrument, voicings, onBeat, onEnd }) {
-  const s = STYLES[style];
-  const steps = 4 * s.perBeat;
+export function createBand({ bars, style, instrument, voicings, onBeat, onStep: onTick, onEnd }) {
+  const s = typeof style === 'string' ? STYLES[style] : style;
+  const steps = s.steps ?? 4 * s.perBeat;
+  const starts = s.groups ? beatStarts(s.groups) : [0, 1, 2, 3].map((i) => i * s.perBeat);
   let bpm = 90;
   let repeat = false;
   let position = { stage: 0, bar: 0 };
@@ -204,15 +237,19 @@ export function createBand({ bars, style, instrument, voicings, onBeat, onEnd })
       }
       if (step === 0 && !countIn) {
         const at = position.bar % bars.length;
-        events = barEvents(style, bars[at], instrument, position.stage === 0 ? voicings?.[at] : undefined);
+        events = barEvents(s, bars[at], instrument, position.stage === 0 ? voicings?.[at] : undefined);
       }
-      const beat = step / s.perBeat;
+      const beat = starts.indexOf(step); // -1 between beats
       if (countIn) {
-        if (Number.isInteger(beat)) tone(clock.audio, time, beat === 0 ? 91 : 84, { type: 'triangle', peak: 0.4, length: 0.08, cutoff: 8000 });
+        if (beat >= 0) tone(clock.audio, time, beat === 0 ? 91 : 84, { type: 'triangle', peak: 0.4, length: 0.08, cutoff: 8000 });
       } else {
-        for (const event of events) if (event.step === step) play(clock.audio, time, event, 60 / bpm);
+        for (const event of events) if (event.step === step) play(clock.audio, time, event, 60 / bpm, 60 / bpm / s.perBeat);
       }
-      if (Number.isInteger(beat)) {
+      if (onTick) {
+        const at = { bar: position.bar % bars.length, step, countIn };
+        clock.later(time, () => onTick(at));
+      }
+      if (beat >= 0) {
         const now = { ...position, beat, countIn };
         clock.later(time, () => onBeat?.(now));
       }

@@ -2,6 +2,7 @@
 // Row: title, [youtubeId, channel, minutes, title], goal, warm-up, what to watch for, [drill, how, startBpm, targetBpm], play task.
 
 import { CHORD_BLOCKS, CHORD_COURSE } from './chords.js';
+import { GROOVE_COURSE, GROOVE_BLOCKS } from './grooves.js';
 
 export const BLOCKS = [
   { name: 'Neck', aim: 'Find any note or chord shape without hunting.' },
@@ -320,9 +321,9 @@ const build = (rows) =>
     play,
   }));
 
-export const COURSE = { guitar: build(guitar), bass: build(bass), chords: CHORD_COURSE };
+export const COURSE = { guitar: build(guitar), bass: build(bass), chords: CHORD_COURSE, grooves: GROOVE_COURSE };
 
-export const blocksFor = (course) => (course === 'chords' ? CHORD_BLOCKS : BLOCKS);
+export const blocksFor = (course) => ({ chords: CHORD_BLOCKS, grooves: GROOVE_BLOCKS }[course] ?? BLOCKS);
 
 export const getSession = (instrument, n) => COURSE[instrument]?.[n - 1] ?? null;
 

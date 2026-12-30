@@ -1,5 +1,5 @@
 // Versioned localStorage with strict sanitising: whatever comes back out is safe to render.
-import { dateKey, weekStart, TOTAL_SESSIONS } from './schedule.js';
+import { dateKey, weekStart, sessionsIn } from './schedule.js';
 import { parseChord, STYLES } from './jam.js';
 import { TUNINGS, parseFrets } from './voicing.js';
 
@@ -10,8 +10,8 @@ export const BACKUP_KEY = 'slinkey:corrupt';
 const OLD_KEY = 'woodshed:v1';
 const BACKUP_NAMES = ['slinkey', 'woodshed'];
 export const INSTRUMENTS = ['guitar', 'bass'];
-// Courses: one per instrument, plus the songwriter chord course played on guitar.
-export const TRACKS = [...INSTRUMENTS, 'chords'];
+// Courses: one per instrument, plus the songwriter (guitar) and groove (bass) courses.
+export const TRACKS = [...INSTRUMENTS, 'chords', 'grooves'];
 export const MAX_BARS = 16;
 export const MINUTES = [20, 30, 45, 60];
 const RATINGS = ['easy', 'right', 'hard'];
@@ -24,6 +24,7 @@ export function defaultState(today = dateKey()) {
     since: today,
     instrument: 'guitar',
     songwriter: false,
+    groove: false,
     weekdays: [0, 2, 4],
     minutes: 30,
     goalHistory: [{ from: weekStart(today), goal: 3 }],
@@ -40,7 +41,7 @@ export function defaultState(today = dateKey()) {
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const text = (x, max) => (typeof x === 'string' ? x.slice(0, max) : '');
-const validSession = (n) => Number.isInteger(n) && n >= 1 && n <= TOTAL_SESSIONS;
+const validSession = (n, course) => Number.isInteger(n) && n >= 1 && n <= sessionsIn(course);
 const validBpm = (n) => (Number.isFinite(n) && n >= 30 && n <= 300 ? Math.round(n) : null);
 
 export function safeUrl(input) {
@@ -76,7 +77,7 @@ const validQuestion = (q) => Number.isInteger(q) && q >= 0 && q <= 2;
 function reviewList(raw) {
   const seen = new Set();
   return (Array.isArray(raw) ? raw : [])
-    .filter((r) => isObj(r) && TRACKS.includes(r.instrument) && validSession(r.session) && validQuestion(r.q))
+    .filter((r) => isObj(r) && TRACKS.includes(r.instrument) && validSession(r.session, r.instrument) && validQuestion(r.q))
     .map(({ instrument, session, q }) => ({ instrument, session, q }))
     .filter((r) => {
       const key = `${r.instrument}:${r.session}:${r.q}`;
@@ -89,7 +90,7 @@ const answerMap = (raw) => Object.fromEntries(
   Object.entries(isObj(raw) ? raw : {}).filter(([q, a]) => validQuestion(Number(q)) && Number.isInteger(a) && a >= 0 && a <= 3));
 
 function logRow(r) {
-  if (!isObj(r) || !DATE.test(r.date) || !TRACKS.includes(r.instrument) || !validSession(r.session)) return null;
+  if (!isObj(r) || !DATE.test(r.date) || !TRACKS.includes(r.instrument) || !validSession(r.session, r.instrument)) return null;
   return {
     id: text(r.id, 40) || `${r.date}-${r.instrument}-${r.session}`,
     date: r.date,
@@ -156,14 +157,14 @@ export function sanitize(raw, today = dateKey()) {
 
   const swaps = {};
   for (const [key, url] of Object.entries(isObj(raw.swaps) ? raw.swaps : {})) {
-    if (/^(guitar|bass|chords):\d{1,2}$/.test(key) && safeUrl(url)) swaps[key] = safeUrl(url);
+    if (/^(guitar|bass|chords|grooves):\d{1,2}$/.test(key) && safeUrl(url)) swaps[key] = safeUrl(url);
   }
   const bpm = {};
   for (const i of TRACKS) if (validBpm(raw.bpm?.[i])) bpm[i] = validBpm(raw.bpm[i]);
 
   const d = raw.draft;
   const draft =
-    isObj(d) && TRACKS.includes(d.instrument) && validSession(d.session) && DATE.test(d.date)
+    isObj(d) && TRACKS.includes(d.instrument) && validSession(d.session, d.instrument) && DATE.test(d.date)
       ? {
           instrument: d.instrument,
           session: d.session,
@@ -188,6 +189,7 @@ export function sanitize(raw, today = dateKey()) {
     since,
     instrument: INSTRUMENTS.includes(raw.instrument) ? raw.instrument : base.instrument,
     songwriter: raw.songwriter === true,
+    groove: raw.groove === true,
     weekdays: weekdays.length ? weekdays : base.weekdays,
     minutes: MINUTES.includes(raw.minutes) ? raw.minutes : base.minutes,
     goalHistory: goalHistory.length ? goalHistory : base.goalHistory,

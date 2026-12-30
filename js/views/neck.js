@@ -1,6 +1,6 @@
 // The course drawn as one long neck: 24 frets, a fret per session.
 import { h, icon } from '../ui.js';
-import { completed, nextSession, track, played, TOTAL_SESSIONS } from '../schedule.js';
+import { completed, nextSession, track, played, sessionsIn } from '../schedule.js';
 import { COURSE, blocksFor } from '../course.js';
 import { instrumentSwitch, sketchLink } from './today.js';
 
@@ -8,6 +8,8 @@ export function neckView({ state, commit, render }) {
   const { log } = state;
   const course = track(state);
   const chords = course === 'chords';
+  const grooves = course === 'grooves';
+  const total = sessionsIn(course);
   const done = completed(log, course);
   const next = nextSession(log, course);
   const stringCount = played(course) === 'bass' ? 4 : 6;
@@ -22,19 +24,19 @@ export function neckView({ state, commit, render }) {
           h('span', { class: `inlay${double ? ' double' : ''}` }, h('b'), double && h('b'))),
         h('span', { class: 'fret-text' },
           h('span', { class: 'fret-title' }, s.title),
-          h('span', { class: 'fret-meta' }, `Session ${s.n}${s.checkpoint ? ' · record yourself' : ''} · ${status === 'done' ? 'done' : status === 'next' ? 'up next' : `${s.video.minutes}\u00a0min video`}`)),
+          h('span', { class: 'fret-meta' }, `${grooves ? 'Groove' : 'Session'} ${s.n}${s.checkpoint ? ' · record yourself' : ''} · ${status === 'done' ? 'done' : status === 'next' ? 'up next' : `${s.video.minutes}\u00a0min video`}`)),
         status === 'done' ? icon('check') : icon('arrow')));
   };
 
   const el = h('div', { class: 'page neck-page' },
-    h('header', { class: 'page-head' }, h('h1', {}, chords ? 'Chord course' : 'Your course'), instrumentSwitch(state, commit, render)),
-    h('p', { class: 'lede' }, `${done.size} of ${TOTAL_SESSIONS} sessions done. Go in order, or jump to any one.`),
+    h('header', { class: 'page-head' }, h('h1', {}, chords ? 'Chord course' : grooves ? 'Groove course' : 'Your course'), instrumentSwitch(state, commit, render)),
+    h('p', { class: 'lede' }, `${done.size} of ${total} ${grooves ? 'grooves done. One a day is plenty' : 'sessions done. Go in order'}, or jump to any one.`),
     chords && sketchLink(),
     h('div', { class: 'blocks' }, blocksFor(course).map((block, b) =>
       h('section', { class: 'block' },
         h('h2', {}, block.name),
         h('p', { class: 'muted' }, block.aim),
-        h('ol', { class: 'neck', start: b * 4 + 1 }, COURSE[course].filter((s) => s.block === b).map(fret))))));
+        h('ol', { class: 'neck', start: COURSE[course].findIndex((s) => s.block === b) + 1 }, COURSE[course].filter((s) => s.block === b).map(fret))))));
 
   return { el, title: 'Course' };
 }

@@ -33,9 +33,9 @@ test('manifest icons exist and paths are relative', () => {
   for (const icon of manifest.icons) assert.ok(existsSync(new URL(icon.src, root)), icon.src);
 });
 
-test('first load stays under 165 KB compressed', () => {
+test('first load stays under 210 KB compressed', () => {
   const first = assetList().filter((p) => /\.(html|js|css|woff2)$/.test(p));
   const bytes = first.reduce((sum, p) => sum + (p.endsWith('.woff2') ? read(p).length : gzipSync(read(p)).length), 0);
   console.log(`first load: ${(bytes / 1024).toFixed(1)} KB compressed`);
-  assert.ok(bytes < 165 * 1024, `${bytes} bytes`);
+  assert.ok(bytes < 210 * 1024, `${bytes} bytes`);
 });

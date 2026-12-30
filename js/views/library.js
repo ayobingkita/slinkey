@@ -107,7 +107,7 @@ export function libraryView({ state, commit, route }) {
         .map((s) => row({
           url: `https://www.youtube.com/watch?v=${s.video.id}`,
           title: s.video.title,
-          meta: `${s.video.channel} · ${s.video.minutes}\u00a0min · ${course === 'chords' ? 'Chord' : capital(course)} session ${s.n}`,
+          meta: `${s.video.channel} · ${s.video.minutes}\u00a0min · ${({ chords: 'Chord', grooves: 'Groove' })[course] ?? capital(course)} session ${s.n}`,
           iconName: 'play',
         })));
 

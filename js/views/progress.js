@@ -1,5 +1,5 @@
 import { h, button, segmented, confirmButton, toast, formatDate, capital } from '../ui.js';
-import { history, streak, completed, bestBpm, setGoal, TOTAL_SESSIONS } from '../schedule.js';
+import { history, streak, completed, bestBpm, setGoal, TOTAL_SESSIONS, sessionsIn } from '../schedule.js';
 import { getSession } from '../course.js';
 import { exportJSON, importJSON, defaultState, MINUTES } from '../store.js';
 import { dayPicker } from './setup.js';
@@ -83,6 +83,7 @@ export function progressView({ state, today, commit, render, go }) {
     ['Guitar sessions', `${completed(log, 'guitar').size} of ${TOTAL_SESSIONS}`],
     ['Bass sessions', `${completed(log, 'bass').size} of ${TOTAL_SESSIONS}`],
     ['Chord sessions', `${completed(log, 'chords').size} of ${TOTAL_SESSIONS}`],
+    ['Groove sessions', `${completed(log, 'grooves').size} of ${sessionsIn('grooves')}`],
     ['Best guitar tempo', bestBpm(log, 'guitar') ? `${bestBpm(log, 'guitar')}\u00a0BPM` : 'Not yet'],
     ['Best bass tempo', bestBpm(log, 'bass') ? `${bestBpm(log, 'bass')}\u00a0BPM` : 'Not yet'],
   ];
@@ -92,7 +93,7 @@ export function progressView({ state, today, commit, render, go }) {
     ? h('ul', { class: 'log' }, recent.map((e, i) => h('li', {},
         h('div', {},
           h('span', { class: 'link-title' }, getSession(e.instrument, e.session).title),
-          h('span', { class: 'muted' }, [formatDate(e.date, 'full'), capital(e.instrument), `${e.minutes}\u00a0min`, e.rating && `felt ${e.rating === 'right' ? 'just right' : e.rating}`, e.bpm && `${e.bpm}\u00a0BPM`, e.quiz && `quiz ${e.quiz.right}/${e.quiz.total}`, !e.counted && 'repeat queued'].filter(Boolean).join(' · ')),
+          h('span', { class: 'muted' }, [formatDate(e.date, 'full'), e.instrument === 'grooves' ? 'Groove' : capital(e.instrument), `${e.minutes}\u00a0min`, e.rating && `felt ${e.rating === 'right' ? 'just right' : e.rating}`, e.bpm && `${e.bpm}\u00a0BPM`, e.quiz && `quiz ${e.quiz.right}/${e.quiz.total}`, !e.counted && 'repeat queued'].filter(Boolean).join(' · ')),
           e.note && h('q', {}, e.note)),
         confirmButton('Remove', 'Tap to remove', () => {
           state.log = state.log.filter((x) => x.id !== e.id);

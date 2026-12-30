@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseChord, chordNotes, STYLES, barEvents, STAGES, barsPerStage, nextBar, stringSamples } from '../js/jam.js';
+import { parseChord, chordNotes, STYLES, barEvents, STAGES, barsPerStage, nextBar, stringSamples, grooveStyle } from '../js/jam.js';
 
 test('chord names become pitch classes', () => {
   assert.deepEqual(parseChord('C'), { root: 0, tones: [0, 4, 7] });
@@ -54,4 +54,19 @@ test('a plucked string starts loud, dies away and repeats at its pitch', () => {
   assert.ok(loud(0) > 0.5 && loud(21000) < loud(0) / 3, `${loud(0)} then ${loud(21000)}`);
   assert.ok(samples.every((s) => Math.abs(s) <= 1));
   assert.ok(Math.abs(rate - 220) / 220 < 0.02, `buffer pitch ${rate}`);
+});
+
+test('a groove brings its own meter and drums, and plays exactly the tab given', () => {
+  const style = grooveStyle({ steps: 9, perBeat: 2, groups: [2, 2, 2, 3], drums: { low: '0', high: '2 4', shaker: '0 2 4 6 8' } });
+  const notes = [{ step: 0, midi: 28, len: 2, accent: true }, { step: 6, midi: null, len: 3 }];
+  const events = barEvents(style, 'Em', 'bass', notes);
+  const at = (voice) => events.filter((e) => e.voice === voice).map((e) => e.step);
+  assert.deepEqual(at('low'), [0]);
+  assert.deepEqual(at('high'), [2, 4]);
+  assert.deepEqual(at('pluck'), [0]);
+  assert.deepEqual(at('dead'), [6]);
+  assert.deepEqual(events.find((e) => e.voice === 'pluck').notes, [28]);
+  assert.ok(events.every((e) => e.step < 9));
+  assert.deepEqual(barEvents(style, 'Em', 'bass').filter((e) => e.voice === 'pluck' || e.voice === 'dead'), [], 'your part is left out');
+  assert.deepEqual(events.filter((e) => e.voice === 'kick'), []);
 });

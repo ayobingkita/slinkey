@@ -1,6 +1,6 @@
 // Focus mode: four phases, a lesson video, a metronome, and the finish form.
 import { h, icon, button, linkButton, extLink, segmented, strings, pluck, toast, celebrate, capital, newId, fieldError } from '../ui.js';
-import { PHASES, TOTAL_SESSIONS, splitMinutes, checkedMinutes, suggestAdvance, played } from '../schedule.js';
+import { PHASES, sessionsIn, splitMinutes, checkedMinutes, suggestAdvance, played, replays } from '../schedule.js';
 import { getSession, blocksFor } from '../course.js';
 import { createMetronome, clampBpm } from '../metronome.js';
 import { safeUrl, youtubeId } from '../store.js';
@@ -10,6 +10,7 @@ import { stopGroups } from '../jam.js';
 import { questionCard } from './quiz.js';
 import { jamPanel } from './jam.js';
 import { chordGrid, tuningHelper, sketchButton } from './chord.js';
+import { tabPlayer, sourceNote, TAB_KEY } from './groove.js';
 
 const PHASE_NAMES = { warm: 'Warm up', learn: 'Learn', drill: 'Drill', play: 'Use it' };
 
@@ -187,7 +188,9 @@ export function sessionView(ctx, instrument, n) {
   const session = getSession(instrument, n);
   if (!session) return null;
   const { state, today, commit, go } = ctx;
-  const parts = splitMinutes(state.minutes);
+  const grooves = instrument === 'grooves';
+  const total = sessionsIn(instrument);
+  const parts = splitMinutes(grooves ? 20 : state.minutes); // a groove a day is one short sitting
   const timers = [];
 
   const fresh = () => ({ instrument, session: n, date: today, checks: { warm: false, learn: false, drill: false, play: false } });
@@ -209,6 +212,17 @@ export function sessionView(ctx, instrument, n) {
   // Chord sessions have no play-along video: the band and the sketchpad do that job.
   const along = practice.track && player(practice.track.id, practice.track.title, () => quiet(along.stop));
   [video.stop, metro.stop, jam.stop, along?.stop].forEach((stop) => stop && sources.add(stop));
+
+  const players = [];
+  const tab = (of, bars, name, targets = false, groovePractice = getPractice(instrument, of.n)) => {
+    const made = tabPlayer({ session: of, jam: groovePractice.jam, bars, name, targets, quiet });
+    players.push(made);
+    sources.add(made.stop);
+    return made.el;
+  };
+  const drillTab = grooves && tab(session, session.full, 'the full groove', true);
+  const drillPlayer = grooves && players.at(-1);
+  const back = grooves ? replays(state.log, today, n).map((r) => getSession(instrument, r)) : [];
   const chords = instrument === 'chords';
 
   const saveDraft = () => {
@@ -253,7 +267,7 @@ export function sessionView(ctx, instrument, n) {
     finishHint.className = 'muted';
     finishHint.textContent = count === 0 ? 'Tick at least one part to save this session.' : `${checkedMinutes(checks, parts)}\u00a0minutes will be saved.`;
     const value = advance ?? suggestAdvance(checks, rating);
-    advanceHost.replaceChildren(segmented('Next time', [['yes', n < TOTAL_SESSIONS ? 'Move on' : 'Mark done'], ['no', 'Repeat this one']], value ? 'yes' : 'no', (v) => {
+    advanceHost.replaceChildren(segmented('Next time', [['yes', n < total ? 'Move on' : 'Mark done'], ['no', 'Repeat this one']], value ? 'yes' : 'no', (v) => {
       advance = v === 'yes';
       saveDraft();
     }, 'advance'));
@@ -296,7 +310,7 @@ export function sessionView(ctx, instrument, n) {
         return;
       }
       const counted = advance ?? suggestAdvance(checks, rating);
-      const bpm = bpmInput.value ? clampBpm(bpmInput.value) : metro.used();
+      const bpm = bpmInput.value ? clampBpm(bpmInput.value) : drillPlayer ? drillPlayer.used() : metro.used();
       const given = Object.values(answers);
       const quiz = given.length ? { right: given.filter((a) => a === 0).length, total: given.length } : null;
       state.log.push({ id: newId(), date: ctx.now(), instrument, session: n, minutes, rating, counted, bpm, note: note.value.trim(), quiz });
@@ -304,7 +318,8 @@ export function sessionView(ctx, instrument, n) {
       if (bpm) state.bpm[instrument] = bpm;
       commit();
       celebrate();
-      toast(counted ? `Session ${n} done. Nice work.` : `Practice saved. Session ${n} is still next.`);
+      const unit = grooves ? 'Groove' : 'Session';
+      toast(counted ? `${unit} ${n} done. Nice work.` : `Practice saved. ${unit} ${n} is still next.`);
       go('#today');
     },
   },
@@ -329,12 +344,17 @@ export function sessionView(ctx, instrument, n) {
       linkButton('Back', '#today', { variant: 'line', iconName: 'back' }),
       bar),
     h('h1', {}, session.title),
-    h('p', { class: 'meta' }, `${capital(instrument)} · Session ${n} of ${TOTAL_SESSIONS} · ${blocksFor(instrument)[session.block].name}${session.checkpoint ? ' · Checkpoint' : ''}`),
+    h('p', { class: 'meta' }, `${grooves ? `Groove mode · ${session.region} · Groove` : `${capital(instrument)} · Session`} ${n} of ${total} · ${blocksFor(instrument)[session.block].name}${session.checkpoint ? ' · Checkpoint' : ''}`),
     h('p', { class: 'goal' }, session.goal),
     h('div', { class: 'phases' },
-      phase('warm', chords && session.tuning !== 'std' && tuningHelper(session.tuning, () => quiet(stopGroups)), h('p', {}, session.warm), comebacks),
+      phase('warm', chords && session.tuning !== 'std' && tuningHelper(session.tuning, () => quiet(stopGroups)), back.length > 0 && [
+        h('p', {}, 'Play these again first, so they stay in your hands.'),
+        back.map((old) => h('details', { class: 'replay' }, h('summary', {}, `Groove ${old.n}: ${old.title}`), tab(old, old.full, old.title))),
+        h('h3', {}, 'Today’s rhythm'),
+      ], h('p', {}, session.warm), comebacks),
       phase('learn',
-        chords && h('div', { class: 'idea' }, session.idea.map((text) => h('p', {}, text))),
+        (chords || grooves) && h('div', { class: 'idea' }, session.idea.map((text) => h('p', {}, text))),
+        grooves && sourceNote(session),
         video.el,
         h('p', {}, h('strong', {}, 'Watch for: '), session.learn),
         chords && [
@@ -343,8 +363,14 @@ export function sessionView(ctx, instrument, n) {
           chordGrid(session.shapes, session.tuning, () => quiet(stopGroups)),
           session.easy && h('p', {}, h('strong', {}, 'Easier: '), session.easy),
         ],
+        grooves && [
+          h('h3', {}, 'The simple version'),
+          h('p', {}, h('strong', {}, 'Notes: '), `${session.notes}. ${session.noteText}`),
+          h('p', { class: 'muted' }, TAB_KEY),
+          tab(session, session.simple, 'the simple version'),
+        ],
         h('h3', {}, 'Quick check'), quickCheck),
-      phase('drill', h('h3', {}, session.drill.name), h('p', {}, session.drill.how), metro.el),
+      phase('drill', h('h3', {}, session.drill.name), h('p', {}, session.drill.how), drillTab || metro.el),
       phase('play',
         h('h3', {}, 'The situation'),
         h('p', { class: 'scene' }, practice.scene),
@@ -357,7 +383,16 @@ export function sessionView(ctx, instrument, n) {
           h('p', { class: 'muted' }, practice.track.channel),
           h('div', { class: 'actions' }, extLink(`https://www.youtube.com/watch?v=${practice.track.id}`, { class: 'btn btn-line' }, h('span', {}, 'Open in YouTube'), icon('external'))),
         ],
-        h('h3', {}, chords ? 'Write' : 'On your own'),
+        grooves && [
+          h('h3', {}, `One lick: ${session.lick.name}`),
+          tab(session, session.lick.bars, 'the lick'),
+          h('h3', {}, 'Teacher’s tips'),
+          h('ul', { class: 'tips' }, session.tips.map((tip) => h('li', {}, tip))),
+          h('p', {}, h('strong', {}, 'Common mistake: '), session.avoid),
+          h('h3', {}, 'Listen to'),
+          h('ul', { class: 'tips' }, session.listen.map((song) => h('li', {}, song))),
+        ],
+        h('h3', {}, chords ? 'Write' : grooves ? 'Make it yours' : 'On your own'),
         h('p', {}, session.play),
         chords && [
           h('h3', {}, 'Teacher’s tips'),
@@ -391,6 +426,7 @@ export function sessionView(ctx, instrument, n) {
       timers.forEach((stop) => stop());
       metro.close();
       jam.close();
+      players.forEach((p) => p.close());
       stopGroups();
     },
   };

@@ -1,6 +1,8 @@
 // Pure date, week, streak and course-position logic. No DOM, no storage.
 // Dates are 'YYYY-MM-DD' strings in the user's local calendar; arithmetic is done in UTC so DST cannot drift.
 export const TOTAL_SESSIONS = 24;
+// The groove course is longer: one groove a day.
+export const sessionsIn = (course) => (course === 'grooves' ? 48 : TOTAL_SESSIONS);
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -70,7 +72,7 @@ export function streak(log, goalHistory, todayKey) {
 export const completed = (log, instrument) =>
   new Set(log.filter((e) => e.instrument === instrument && e.counted).map((e) => e.session));
 
-export function nextSession(log, instrument, total = TOTAL_SESSIONS) {
+export function nextSession(log, instrument, total = sessionsIn(instrument)) {
   const done = completed(log, instrument);
   for (let n = 1; n <= total; n += 1) if (!done.has(n)) return n;
   return null;
@@ -108,11 +110,26 @@ export function bestBpm(log, instrument) {
   return values.length ? Math.max(...values) : null;
 }
 
-/** Which course is showing: songwriter mode swaps the guitar course for the chord course. */
-export const track = ({ instrument, songwriter }) => (instrument === 'guitar' && songwriter ? 'chords' : instrument);
+/** Which course is showing: each mode switch swaps an instrument's course for another. */
+export const track = ({ instrument, songwriter, groove }) => {
+  if (instrument === 'guitar' && songwriter) return 'chords';
+  if (instrument === 'bass' && groove) return 'grooves';
+  return instrument;
+};
 
 /** The instrument you hold for a course. */
-export const played = (course) => (course === 'chords' ? 'guitar' : course);
+export const played = (course) => ({ chords: 'guitar', grooves: 'bass' }[course] ?? course);
+
+/** Grooves to play again before a new one: the latest, and the latest from a week or more ago. */
+export function replays(log, todayKey, current) {
+  const past = log.filter((e) => e.instrument === 'grooves' && e.session !== current && e.date <= todayKey)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const latest = past.at(-1);
+  if (!latest) return [];
+  const weekAgo = addDays(todayKey, -7);
+  const older = past.filter((e) => e.date <= weekAgo && e.session !== latest.session).at(-1);
+  return older ? [latest.session, older.session] : [latest.session];
+}
 
 export const PHASES = ['warm', 'learn', 'drill', 'play'];
 

@@ -1,5 +1,5 @@
 import { h, icon, linkButton, segmented, strings, pluck, formatDate, capital } from '../ui.js';
-import { weekSummary, weekStart, streak, nextSession, completed, nextPlannedDay, track, played, TOTAL_SESSIONS } from '../schedule.js';
+import { weekSummary, weekStart, streak, nextSession, completed, nextPlannedDay, track, played, sessionsIn } from '../schedule.js';
 import { getSession, blocksFor } from '../course.js';
 
 /** Anything worth coming back to in an unfinished session. */
@@ -12,18 +12,20 @@ export function instrumentSwitch(state, commit, render) {
     commit();
     render();
   }, 'instrument');
-  const songwriter = state.instrument === 'guitar' && h('button', {
+  // Each instrument has one extra mode, with its own course.
+  const [key, label] = state.instrument === 'guitar' ? ['songwriter', 'Songwriter mode'] : ['groove', 'Groove mode'];
+  const mode = h('button', {
     type: 'button',
     class: 'mode-toggle',
-    'aria-pressed': String(state.songwriter),
-    'data-key': 'songwriter',
+    'aria-pressed': String(state[key]),
+    'data-key': key,
     onclick: () => {
-      state.songwriter = !state.songwriter;
+      state[key] = !state[key];
       commit();
       render();
     },
-  }, h('span', { class: 'mode-knob', 'aria-hidden': 'true' }), h('span', {}, 'Songwriter mode'));
-  return h('div', { class: 'switches' }, instruments, songwriter);
+  }, h('span', { class: 'mode-knob', 'aria-hidden': 'true' }), h('span', {}, label));
+  return h('div', { class: 'switches' }, instruments, mode);
 }
 
 export const sketchLink = () => h('a', { class: 'course-link', href: '#sketch' },
@@ -42,6 +44,17 @@ export function weekStrip(week, since) {
   }));
 }
 
+/** Today's groove, offered under the bass course. Opening it leaves the switch alone. */
+function dailyCard(log, today) {
+  const n = nextSession(log, 'grooves');
+  const done = log.some((e) => e.date === today && e.instrument === 'grooves');
+  if (!n) return null;
+  const session = getSession('grooves', n);
+  return h('a', { class: 'course-link daily', href: `#session/grooves/${n}` },
+    h('h2', {}, 'Groove of the day'),
+    h('p', {}, done ? `Today’s groove is done. Next: ${session.title}` : `${session.title}, ${session.region} · 20\u00a0min`, icon('arrow')));
+}
+
 function goalSentence(week, state, today, doneToday) {
   if (week.met) return 'Weekly goal met. Anything more is a bonus.';
   const need = week.goal - week.practiced;
@@ -56,6 +69,9 @@ export function todayView({ state, today, commit, render }) {
   const { log } = state;
   const course = track(state);
   const chords = course === 'chords';
+  const grooves = course === 'grooves';
+  const total = sessionsIn(course);
+  const unit = grooves ? 'Groove' : 'Session';
   const week = weekSummary(state, weekStart(today), today);
   const doneToday = log.some((e) => e.date === today);
   const playedThisToday = log.some((e) => e.date === today && e.instrument === course);
@@ -70,25 +86,28 @@ export function todayView({ state, today, commit, render }) {
     art,
     session
       ? [
-          h('p', { class: 'status' }, doneToday ? [icon('check'), ' Practised today. Keep going if you like.'] : `${formatDate(today, 'long')}, ${formatDate(today, 'date')}`),
+          h('p', { class: 'status' }, grooves
+            ? playedThisToday ? [icon('check'), ' Today’s groove is done. Come back tomorrow for the next one.'] : 'Today’s groove'
+            : doneToday ? [icon('check'), ' Practised today. Keep going if you like.'] : `${formatDate(today, 'long')}, ${formatDate(today, 'date')}`),
           h('h2', {}, session.title),
-          h('p', { class: 'meta' }, `Session ${n} of ${TOTAL_SESSIONS} · ${blocksFor(course)[session.block].name} · ${state.minutes}\u00a0min`),
+          h('p', { class: 'meta' }, `${unit} ${n} of ${total} · ${blocksFor(course)[session.block].name} · ${grooves ? 20 : state.minutes}\u00a0min`),
           h('p', { class: 'goal' }, session.goal),
           h('div', { class: 'actions' },
-            linkButton(resuming ? 'Resume session' : playedThisToday ? 'Play the next one' : 'Start session', `#session/${course}/${n}`, { variant: 'accent' })),
+            linkButton(resuming ? 'Resume session' : playedThisToday ? (grooves ? 'Play another' : 'Play the next one') : 'Start session', `#session/${course}/${n}`, { variant: 'accent' })),
         ]
       : [
           h('h2', {}, 'Course complete'),
-          h('p', { class: 'goal' }, `All ${TOTAL_SESSIONS} ${chords ? 'chord' : course} sessions are done. Switch course, or revisit any session.`),
+          h('p', { class: 'goal' }, `All ${total} ${{ chords: 'chord sessions', grooves: 'grooves' }[course] ?? `${course} sessions`} are done. Switch course, or revisit any session.`),
           h('div', { class: 'actions' }, linkButton('Revisit the course', '#course', { variant: 'accent' })),
         ]);
 
   const ticks = h('div', { class: 'ticks', 'aria-hidden': 'true' },
-    Array.from({ length: TOTAL_SESSIONS }, (_, i) => h('i', { class: done.has(i + 1) ? 'on' : i + 1 === n ? 'next' : '' })));
+    Array.from({ length: total }, (_, i) => h('i', { class: done.has(i + 1) ? 'on' : i + 1 === n ? 'next' : '' })));
 
   const el = h('div', { class: 'page today' },
     h('header', { class: 'page-head' }, h('h1', {}, 'Today'), instrumentSwitch(state, commit, render)),
     hero,
+    course === 'bass' && dailyCard(log, today),
     h('section', { class: 'week-block' },
       h('div', { class: 'row-head' },
         h('h2', {}, 'This week'),
@@ -102,9 +121,9 @@ export function todayView({ state, today, commit, render }) {
           h('h2', {}, weeks ? `${weeks}-week streak` : 'No streak yet'),
           h('p', {}, weeks ? 'Reach this week’s goal to keep it going.' : 'Reach your weekly goal once to start one.'))),
       h('a', { class: 'course-link', href: '#course' },
-        h('h2', {}, chords ? 'Chord course' : `${capital(course)} course`),
+        h('h2', {}, chords ? 'Chord course' : grooves ? 'Groove course' : `${capital(course)} course`),
         ticks,
-        h('p', {}, `${done.size} of ${TOTAL_SESSIONS} sessions done`, icon('arrow'))),
+        h('p', {}, `${done.size} of ${total} ${grooves ? 'grooves' : 'sessions'} done`, icon('arrow'))),
       chords && sketchLink()));
 
   requestAnimationFrame(() => pluck(art));

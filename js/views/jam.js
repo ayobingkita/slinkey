@@ -13,8 +13,10 @@ export function jamPanel(instrument, jam, { quiet }) {
   let bpm = jam.bpm;
 
   const cells = jam.bars.map((chord, i) => h('li', { class: jam.mark.includes(i) ? 'marked' : '' }, h('span', { class: 'chord', translate: 'no' }, chord), jam.mark.includes(i) && h('span', { class: 'sr-only' }, ' (use the new skill here)')));
-  const chart = h('ol', { class: 'chart-bars', 'aria-label': 'Chord chart, four beats to a bar' }, cells);
-  const dots = h('div', { class: 'beats', 'aria-hidden': 'true' }, [0, 1, 2, 3].map(() => h('i')));
+  const beats = jam.style.groups?.length ?? 4;
+  const names = jam.stageNames ?? STAGES.map((s) => s.name);
+  const chart = h('ol', { class: 'chart-bars', 'aria-label': `Chord chart, ${beats} beats to a bar` }, cells);
+  const dots = h('div', { class: 'beats', 'aria-hidden': 'true' }, Array.from({ length: beats }, () => h('i')));
   const cue = h('p', { class: 'cue', 'aria-live': 'polite' });
   const where = h('p', { class: 'muted' });
   const tempo = h('output', { class: 'jam-bpm' });
@@ -48,7 +50,7 @@ export function jamPanel(instrument, jam, { quiet }) {
         show(i);
         band.goTo(i);
       },
-    }, h('span', { class: 'stage-n' }, String(i + 1)), s.name));
+    }, h('span', { class: 'stage-n' }, String(i + 1)), names[i]));
 
   function show(index) {
     stage = index;
@@ -110,7 +112,7 @@ export function jamPanel(instrument, jam, { quiet }) {
   sync();
 
   const el = h('div', { class: 'jam' },
-    h('p', { class: 'meta' }, `${STYLES[jam.style].name} · ${jam.voicings ? 'Listen plays your shapes, then the band leaves your part out' : 'the band leaves your part out'}`),
+    h('p', { class: 'meta' }, `${jam.name ?? STYLES[jam.style].name} · ${jam.style.own ? 'Listen plays the line, then the band leaves your part out' : jam.voicings ? 'Listen plays your shapes, then the band leaves your part out' : 'the band leaves your part out'}`),
     h('div', { class: 'stages', role: 'group', 'aria-label': 'Stage' }, tabs),
     cue,
     chart,

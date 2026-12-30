@@ -2,7 +2,7 @@
 
 SLINKEY helps you practise guitar and bass. You choose your days, work through 24 intermediate sessions for each instrument, and try to meet your goal every week.
 
-It’s written in plain HTML, CSS and JavaScript with no build step. There are no accounts or tracking, the first load is under 165 KB, and it works offline once installed.
+It’s written in plain HTML, CSS and JavaScript with no build step. There are no accounts or tracking, the first load is under 210 KB, and it works offline once installed.
 
 ## Use it on your phone
 
@@ -16,6 +16,12 @@ Progress is stored only on that device. Use **Progress > Export backup** to move
 ## Songwriter mode
 
 With Guitar chosen, switch on **Songwriter mode** to swap the guitar course for 24 sessions on chords: colour notes, voicings, inversions, sequences, other tunings and whole songs. Each has chord diagrams you can tap to hear, a tuning helper where needed, a writing task and tips. The sketchpad puts chords in a row, loops them and saves your ideas. Your normal guitar course keeps its own progress.
+
+## Groove mode
+
+With Bass chosen, switch on **Groove mode** to swap the bass course for 48 grooves, one a day, about 20 minutes each: soul and funk, rock and blues, jazz, the Caribbean, Latin America, Africa, the Arab world and Maghreb, Europe and Asia. Each has its origin and feel, a video, a simple and a full version as tab you can hear, the band playing that style’s drum pattern, one lick, tips and three recordings. With the switch off, a “Groove of the day” card sits under your bass session. Your normal bass course keeps its own progress.
+
+All lines are written in each style, not copied from songs. Where no bass lesson or written pattern was found, the groove says so.
 
 ## A session
 
@@ -42,6 +48,8 @@ After changing any app file, run `node tools/stamp-sw.mjs` so installed phones p
 |---|---|
 | `js/course.js` | Sessions, drills, tempos and lesson links |
 | `js/chords.js` | Songwriter mode sessions, shapes and questions |
+| `js/grooves.js`, `js/grooves/` | Groove mode lessons, tabs and drum patterns |
+| `js/groove.js` | The tab format and its checks |
 | `js/voicing.js` | Tunings and what each chord shape sounds |
 | `js/schedule.js` | Week, streak and course-position rules |
 | `js/practice.js` | Quiz questions, jam charts and play-along videos |

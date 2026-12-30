@@ -75,11 +75,13 @@ function build(route) {
   shownDay = today;
   const ctx = { state: app.state, today, route, now: dateKey, commit, go, render: () => draw(false) };
   if (route.name === 'session') {
-    // Opening a session picks its instrument, and for guitar which of the two courses is showing.
+    // Opening a session picks its instrument, and which of its two courses is showing.
+    // A groove opened from the daily card leaves the groove switch as it was.
     const instrument = played(route.instrument);
     const songwriter = instrument === 'guitar' ? route.instrument === 'chords' : app.state.songwriter;
-    if (app.state.instrument !== instrument || app.state.songwriter !== songwriter) {
-      Object.assign(app.state, { instrument, songwriter });
+    const groove = route.instrument === 'bass' ? false : app.state.groove;
+    if (app.state.instrument !== instrument || app.state.songwriter !== songwriter || app.state.groove !== groove) {
+      Object.assign(app.state, { instrument, songwriter, groove });
       commit();
     }
     return sessionView(ctx, route.instrument, route.n) ?? todayView(ctx);
