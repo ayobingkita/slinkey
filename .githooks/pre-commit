@@ -1,0 +1,19 @@
+#!/bin/sh
+# Restamps the offline cache version and runs the tests before every commit.
+# Turn on once per clone: git config core.hooksPath .githooks
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+# Adding a restamped sw.js must not sweep in edits you left out of this commit.
+sw_was_clean=1
+git diff --quiet -- sw.js || sw_was_clean=0
+
+node tools/stamp-sw.mjs || exit 1
+if ! git diff --quiet -- sw.js; then
+  if [ "$sw_was_clean" = 0 ]; then
+    echo "pre-commit: sw.js has unstaged changes. Stage or undo them, then commit again." >&2
+    exit 1
+  fi
+  git add sw.js
+fi
+
+node --test tests/*.test.js

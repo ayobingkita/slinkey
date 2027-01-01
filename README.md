@@ -44,6 +44,8 @@ node tools/check-links.mjs  # are all lesson links still alive?
 
 After changing any app file, run `node tools/stamp-sw.mjs` so installed phones pick up the new version. A test fails if you forget.
 
+Run `git config core.hooksPath .githooks` once per clone, and each commit stamps and tests for you. GitHub runs the same tests on every push.
+
 | Where | What |
 |---|---|
 | `js/course.js` | Sessions, drills, tempos and lesson links |
